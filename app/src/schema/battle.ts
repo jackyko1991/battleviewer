@@ -1,0 +1,167 @@
+import { z } from 'zod'
+
+/** Every user-facing content string must exist in both languages. */
+export const L10n = z.object({ zh: z.string().min(1), en: z.string().min(1) })
+export type L10n = z.infer<typeof L10n>
+
+export const Mode = z.enum(['history', 'story', 'both'])
+export type Mode = z.infer<typeof Mode>
+export type ViewMode = 'history' | 'story'
+
+export const Confidence = z.enum(['sourced', 'inferred', 'legend', 'fiction'])
+export type Confidence = z.infer<typeof Confidence>
+
+/** Local map coordinates: 1 unit = 100 m, x = east, z = south (three.js ground plane). */
+const Vec2 = z.tuple([z.number(), z.number()])
+export type Vec2 = z.infer<typeof Vec2>
+
+export const Formation = z.enum(['line', 'column', 'square', 'wedge', 'siege-ring', 'convoy', 'garrison', 'scattered'])
+export type Formation = z.infer<typeof Formation>
+
+const Source = z.object({
+  ref: z.string().min(1), // e.g. "宋史·卷四十六·度宗本紀"
+  note: L10n.optional(),
+  url: z.string().url().optional(),
+})
+
+const Strength = z.object({
+  min: z.number().int().nonnegative(),
+  max: z.number().int().nonnegative(),
+  confidence: Confidence,
+  note: L10n.optional(),
+})
+
+const Unit = z.object({
+  id: z.string(),
+  faction: z.string(),
+  type: z.string(), // key into the era unit registry
+  name: L10n,
+  commander: L10n.optional(),
+  strength: Strength,
+})
+
+const UnitSnapshot = z.object({
+  unit: z.string(),
+  pos: Vec2,
+  facing: z.number().default(0), // degrees, 0 = north (-z), clockwise
+  formation: Formation.default('line'),
+  state: z.enum(['idle', 'moving', 'fighting', 'routed', 'destroyed', 'surrendered']).default('idle'),
+})
+
+const Camera = z.object({ target: Vec2, distance: z.number().positive(), pitch: z.number().default(50), yaw: z.number().default(0) })
+
+const SupplyState = z.object({ route: z.string(), status: z.enum(['open', 'contested', 'cut']) })
+
+export const Phase = z.object({
+  id: z.string(),
+  order: z.number(), // ordering within the resolved list; story phases may slot between history phases
+  mode: Mode,
+  replacesEventId: z.string().optional(),
+  confidence: Confidence,
+  dateLabel: L10n,
+  title: L10n,
+  desc: L10n,
+  sources: z.array(Source).default([]),
+  camera: Camera,
+  units: z.array(UnitSnapshot),
+  supply: z.array(SupplyState).default([]),
+  structuresRemoved: z.array(z.string()).default([]),
+})
+export type Phase = z.infer<typeof Phase>
+
+const SupplyRoute = z.object({
+  id: z.string(),
+  faction: z.string(),
+  kind: z.enum(['river', 'road', 'cart', 'water-source']),
+  name: L10n,
+  path: z.array(Vec2).min(2),
+  throughput: z.number().min(0).max(1),
+})
+
+const Structure = z.object({
+  id: z.string(),
+  kind: z.enum(['city', 'fort', 'bridge', 'camp', 'spring']),
+  faction: z.string().optional(),
+  name: L10n,
+  pos: Vec2,
+  size: Vec2, // footprint (w, d) in map units — also used to flatten terrain
+  rotation: z.number().default(0),
+})
+
+const Faction = z.object({ id: z.string(), name: L10n, color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })
+
+const Person = z.object({
+  id: z.string(),
+  name: L10n,
+  role: L10n,
+  mode: Mode, // 'story' = fictional person, 'both' = real person who also appears in the story
+  bio: L10n,
+})
+
+export const Battle = z.object({
+  id: z.string(),
+  draft: z.boolean().default(false),
+  meta: z.object({
+    title: L10n,
+    dates: L10n,
+    location: L10n,
+    era: z.string(),
+    modes: z.array(Mode.exclude(['both'])).min(1),
+    mapSize: Vec2,
+  }),
+  background: z.array(z.object({ heading: L10n, body: L10n })),
+  factions: z.array(Faction).min(1),
+  people: z.array(Person).default([]),
+  units: z.array(Unit),
+  storyOnlyUnits: z.array(Unit).default([]),
+  structures: z.array(Structure).default([]),
+  supplyRoutes: z.array(SupplyRoute).default([]),
+  terrain: z.object({
+    // procedural placeholder until the DEM pipeline lands
+    waterLevel: z.number(),
+    river: z.array(Vec2).min(2),
+    riverWidth: z.number().positive(),
+    hills: z.array(z.object({ pos: Vec2, radius: z.number(), height: z.number() })).default([]),
+  }),
+  phases: z.array(Phase).min(1),
+  story: z
+    .object({ work: L10n, creator: L10n, divergences: z.array(z.object({ story: L10n, history: L10n })) })
+    .optional(),
+})
+export type Battle = z.infer<typeof Battle>
+export type BattleInput = z.input<typeof Battle>
+
+/** Cross-reference checks zod cannot express structurally. Returns a list of problems (empty = ok). */
+export function validateBattleRefs(b: Battle): string[] {
+  const errs: string[] = []
+  const unitIds = new Set([...b.units, ...b.storyOnlyUnits].map((u) => u.id))
+  const storyOnly = new Set(b.storyOnlyUnits.map((u) => u.id))
+  const factionIds = new Set(b.factions.map((f) => f.id))
+  const routeIds = new Set(b.supplyRoutes.map((r) => r.id))
+  const structIds = new Set(b.structures.map((s) => s.id))
+  const phaseById = new Map(b.phases.map((p) => [p.id, p]))
+
+  if (phaseById.size !== b.phases.length) errs.push('duplicate phase id')
+  for (const u of [...b.units, ...b.storyOnlyUnits]) {
+    if (!factionIds.has(u.faction)) errs.push(`unit ${u.id}: unknown faction ${u.faction}`)
+    if (u.strength.min > u.strength.max) errs.push(`unit ${u.id}: strength min > max`)
+  }
+  for (const p of b.phases) {
+    if (p.confidence === 'sourced' && p.sources.length === 0) errs.push(`phase ${p.id}: sourced but no sources`)
+    if (p.mode === 'story' && !['legend', 'fiction'].includes(p.confidence))
+      errs.push(`phase ${p.id}: story phase must be legend/fiction`)
+    if (p.replacesEventId) {
+      const target = phaseById.get(p.replacesEventId)
+      if (!target) errs.push(`phase ${p.id}: replaces unknown ${p.replacesEventId}`)
+      else if (target.mode !== 'history') errs.push(`phase ${p.id}: may only replace a history phase`)
+      if (p.mode !== 'story') errs.push(`phase ${p.id}: only story phases may replace`)
+    }
+    for (const s of p.units) {
+      if (!unitIds.has(s.unit)) errs.push(`phase ${p.id}: unknown unit ${s.unit}`)
+      if (storyOnly.has(s.unit) && p.mode === 'history') errs.push(`phase ${p.id}: story-only unit ${s.unit} in history phase`)
+    }
+    for (const s of p.supply) if (!routeIds.has(s.route)) errs.push(`phase ${p.id}: unknown route ${s.route}`)
+    for (const s of p.structuresRemoved) if (!structIds.has(s)) errs.push(`phase ${p.id}: unknown structure ${s}`)
+  }
+  return errs
+}

@@ -1,0 +1,246 @@
+{
+  "id": "xiangyang",
+  "draft": true,
+  "meta": {
+    "title": { "zh": "襄樊之戰", "en": "Siege of Xiangyang–Fancheng" },
+    "dates": { "zh": "南宋咸淳四年至九年（1268–1273）", "en": "1268–1273 (Southern Song, Xianchun 4–9)" },
+    "location": { "zh": "漢水中游，今湖北襄陽", "en": "Middle Han River, modern Xiangyang, Hubei" },
+    "era": "song-yuan",
+    "modes": ["history", "story"],
+    "mapSize": [240, 240]
+  },
+  "background": [
+    {
+      "heading": { "zh": "為何是襄陽？", "en": "Why Xiangyang?" },
+      "body": {
+        "zh": "襄陽與對岸的樊城夾漢水而立，以浮橋相連，是南宋長江中游防線的北方門戶。誰控制了這兩座城，誰就控制了沿漢水南下長江的水路。",
+        "en": "Xiangyang and Fancheng faced each other across the Han River, joined by a floating bridge. Together they guarded the northern gateway to the Song's middle-Yangtze defences: whoever held them controlled the river route south to the Yangtze."
+      }
+    },
+    {
+      "heading": { "zh": "劉整的戰略", "en": "Liu Zheng's strategy" },
+      "body": {
+        "zh": "南宋將領劉整於1261年降蒙。他向忽必烈建議：先取襄陽，並建立一支能在漢水上與宋軍抗衡的水師。蒙古軍因此不再強攻，而是築堡圍困、切斷補給，打一場長達數年的消耗戰。",
+        "en": "Song general Liu Zheng defected to the Mongols in 1261. He advised Khubilai to take Xiangyang first and to build a navy able to fight the Song on the Han River. Instead of storming the walls, the Mongols built forts, cut the supply lines and fought a war of attrition lasting years."
+      }
+    },
+    {
+      "heading": { "zh": "影響", "en": "Aftermath" },
+      "body": {
+        "zh": "襄陽陷落後，元軍順漢水入長江。臨安於1276年投降，南宋殘部於1279年崖山之戰覆滅。",
+        "en": "With Xiangyang gone, Yuan armies followed the Han into the Yangtze. The Song capital Lin'an surrendered in 1276, and the last Song forces were destroyed at Yamen in 1279."
+      }
+    },
+    {
+      "heading": { "zh": "史實與小說", "en": "History and the novel" },
+      "body": {
+        "zh": "金庸《神鵰俠侶》把郭靖守襄陽、蒙哥死於城下寫成高潮；實際上蒙哥於1259年死於四川合州釣魚城下，襄樊之戰則發生在十年之後。切換到「故事」模式可以看到兩者的差別。",
+        "en": "Jin Yong's novel The Return of the Condor Heroes makes Guo Jing's defence of Xiangyang, and the Great Khan Möngke dying beneath its walls, its climax. In reality Möngke died in 1259 at Diaoyu Fortress in Sichuan, and the real siege of Xiangyang came almost ten years later. Switch to Story mode to compare."
+      }
+    }
+  ],
+  "factions": [
+    { "id": "song", "name": { "zh": "南宋", "en": "Southern Song" }, "color": "#c0392b" },
+    { "id": "mongol", "name": { "zh": "蒙古／元", "en": "Mongol / Yuan" }, "color": "#2e6db4" }
+  ],
+  "people": [
+    { "id": "lu-wenhuan", "mode": "history", "name": { "zh": "呂文煥", "en": "Lü Wenhuan" }, "role": { "zh": "南宋襄陽守將", "en": "Song commander of Xiangyang" }, "bio": { "zh": "守城近六年，樊城失陷後於1273年開城投降，其後隨元軍南下。", "en": "Held the city for almost six years; surrendered in 1273 after Fancheng fell, then served with the Yuan advance south." } },
+    { "id": "aju", "mode": "history", "name": { "zh": "阿朮", "en": "Aju" }, "role": { "zh": "蒙古主帥", "en": "Mongol field commander" }, "bio": { "zh": "名將速不台之孫，主持對襄樊的長期圍困。", "en": "Grandson of the general Subutai; directed the long blockade of Xiangyang and Fancheng." } },
+    { "id": "liu-zheng", "mode": "history", "name": { "zh": "劉整", "en": "Liu Zheng" }, "role": { "zh": "降蒙宋將，蒙古水師創建者", "en": "Song defector; founder of the Mongol river navy" }, "bio": { "zh": "提出先取襄陽之策，並督造戰船、訓練水軍。", "en": "Proposed the take-Xiangyang-first strategy and built and trained the Mongol river fleet." } },
+    { "id": "zhang-brothers", "mode": "history", "name": { "zh": "張順、張貴", "en": "Zhang Shun & Zhang Gui" }, "role": { "zh": "南宋援襄民兵將領", "en": "Song militia leaders of the 1272 relief" }, "bio": { "zh": "1272年率死士突破封鎖，把鹽和布運進襄陽，兩人先後戰死。", "en": "In 1272 they led volunteers through the blockade with salt and cloth for Xiangyang; both died in the attempt." } },
+    { "id": "ismail", "mode": "history", "name": { "zh": "亦思馬因", "en": "Ismāʿīl" }, "role": { "zh": "回回砲匠", "en": "Engineer of the 'Muslim trebuchet'" }, "bio": { "zh": "從伊兒汗國應召而來，與阿老瓦丁一同建造配重式投石機（回回砲）。", "en": "Summoned from the Ilkhanate; with ʿAlāʾ al-Dīn he built the counterweight trebuchets (huihui pao)." } },
+    { "id": "mongke", "mode": "both", "name": { "zh": "蒙哥", "en": "Möngke Khan" }, "role": { "zh": "蒙古大汗", "en": "Great Khan of the Mongols" }, "bio": { "zh": "1259年死於四川釣魚城下（死因史料說法不一）。小說則讓他死在襄陽城下。", "en": "Died in 1259 outside Diaoyu Fortress in Sichuan (sources disagree on the cause). The novel moves his death to Xiangyang." } },
+    { "id": "guo-jing", "mode": "story", "name": { "zh": "郭靖", "en": "Guo Jing" }, "role": { "zh": "小說人物：襄陽守護者", "en": "Fictional: defender of Xiangyang" }, "bio": { "zh": "金庸筆下的大俠，堅守襄陽數十年。虛構人物。", "en": "Jin Yong's hero, who guards Xiangyang for decades. A fictional character." } },
+    { "id": "yang-guo", "mode": "story", "name": { "zh": "楊過", "en": "Yang Guo" }, "role": { "zh": "小說主角", "en": "Fictional: the novel's protagonist" }, "bio": { "zh": "《神鵰俠侶》主角。虛構人物。", "en": "Protagonist of The Return of the Condor Heroes. A fictional character." } }
+  ],
+  "units": [
+    { "id": "song-xy", "faction": "song", "type": "garrison", "name": { "zh": "襄陽守軍", "en": "Xiangyang garrison" }, "commander": { "zh": "呂文煥", "en": "Lü Wenhuan" }, "strength": { "min": 10000, "max": 30000, "confidence": "inferred", "note": { "zh": "守軍人數史料缺乏可靠記載，此為待考估計。", "en": "No reliable figure in the sources; estimate to be checked in research." } } },
+    { "id": "song-fc", "faction": "song", "type": "garrison", "name": { "zh": "樊城守軍", "en": "Fancheng garrison" }, "commander": { "zh": "范天順、牛富", "en": "Fan Tianshun & Niu Fu" }, "strength": { "min": 5000, "max": 15000, "confidence": "inferred" } },
+    { "id": "mongol-main", "faction": "mongol", "type": "infantry", "name": { "zh": "蒙古圍城主力", "en": "Mongol siege army" }, "commander": { "zh": "阿朮", "en": "Aju" }, "strength": { "min": 50000, "max": 100000, "confidence": "inferred" } },
+    { "id": "mongol-navy", "faction": "mongol", "type": "ship", "name": { "zh": "蒙古水師", "en": "Mongol river fleet" }, "commander": { "zh": "劉整", "en": "Liu Zheng" }, "strength": { "min": 30000, "max": 70000, "confidence": "inferred", "note": { "zh": "元史記劉整大練水軍，人數各說不一。", "en": "The Yuanshi credits Liu Zheng with training a large navy; figures vary." } } },
+    { "id": "song-relief", "faction": "song", "type": "ship", "name": { "zh": "南宋援軍船隊", "en": "Song relief fleets" }, "commander": { "zh": "夏貴、范文虎", "en": "Xia Gui, Fan Wenhu" }, "strength": { "min": 30000, "max": 100000, "confidence": "inferred" } },
+    { "id": "zhang-relief", "faction": "song", "type": "ship", "name": { "zh": "張順、張貴死士", "en": "Zhang brothers' volunteers" }, "commander": { "zh": "張順、張貴", "en": "Zhang Shun & Zhang Gui" }, "strength": { "min": 3000, "max": 3000, "confidence": "sourced" } },
+    { "id": "huihui-pao", "faction": "mongol", "type": "siege", "name": { "zh": "回回砲陣地", "en": "Counterweight trebuchet battery" }, "commander": { "zh": "亦思馬因", "en": "Ismāʿīl" }, "strength": { "min": 2000, "max": 4000, "confidence": "inferred" } }
+  ],
+  "storyOnlyUnits": [
+    { "id": "guo-jing", "faction": "song", "type": "hero", "name": { "zh": "郭靖", "en": "Guo Jing" }, "strength": { "min": 1, "max": 1, "confidence": "fiction" } },
+    { "id": "yang-guo", "faction": "song", "type": "hero", "name": { "zh": "楊過", "en": "Yang Guo" }, "strength": { "min": 1, "max": 1, "confidence": "fiction" } },
+    { "id": "mongke-guard", "faction": "mongol", "type": "hero", "name": { "zh": "蒙哥與親衛", "en": "Möngke and his guard" }, "strength": { "min": 1, "max": 1, "confidence": "fiction" } }
+  ],
+  "structures": [
+    { "id": "xiangyang", "kind": "city", "faction": "song", "name": { "zh": "襄陽城", "en": "Xiangyang" }, "pos": [0, 14], "size": [22, 16] },
+    { "id": "fancheng", "kind": "city", "faction": "song", "name": { "zh": "樊城", "en": "Fancheng" }, "pos": [-2, -14], "size": [16, 12] },
+    { "id": "bridge", "kind": "bridge", "faction": "song", "name": { "zh": "襄樊浮橋", "en": "Floating bridge" }, "pos": [0, 0], "size": [3, 13] },
+    { "id": "bai-fort", "kind": "fort", "faction": "mongol", "name": { "zh": "白河口堡", "en": "Baihekou fort" }, "pos": [36, -14], "size": [7, 7] },
+    { "id": "lumen-fort", "kind": "fort", "faction": "mongol", "name": { "zh": "鹿門堡", "en": "Lumen fort" }, "pos": [62, 22], "size": [7, 7] }
+  ],
+  "supplyRoutes": [
+    { "id": "song-han", "faction": "song", "kind": "river", "name": { "zh": "漢水下游補給線（自郢州）", "en": "Lower Han supply line (from Yingzhou)" }, "path": [[58, 118], [52, 60], [46, 30], [36, 9], [14, 4]], "throughput": 1 },
+    { "id": "song-upstream", "faction": "song", "kind": "river", "name": { "zh": "漢水上游通道（張順、張貴）", "en": "Upper Han route (Zhang brothers)" }, "path": [[-118, -2], [-60, -1], [-14, 3]], "throughput": 0.3 },
+    { "id": "mongol-north", "faction": "mongol", "kind": "road", "name": { "zh": "北方陸路補給（自鄧州）", "en": "Northern overland supply (from Dengzhou)" }, "path": [[6, -118], [12, -70], [24, -36], [34, -18]], "throughput": 0.8 }
+  ],
+  "terrain": {
+    "waterLevel": 0,
+    "river": [[-125, -2], [-40, 0], [20, 0], [38, 10], [48, 40], [58, 125]],
+    "riverWidth": 7,
+    "hills": [
+      { "pos": [-22, 52], "radius": 28, "height": 14 },
+      { "pos": [-58, 24], "radius": 20, "height": 10 },
+      { "pos": [86, 30], "radius": 26, "height": 12 },
+      { "pos": [-70, -60], "radius": 40, "height": 6 }
+    ]
+  },
+  "story": {
+    "work": { "zh": "金庸《神鵰俠侶》（1959–1961）及《倚天屠龍記》開篇", "en": "Jin Yong, The Return of the Condor Heroes (1959–61), and the opening of The Heaven Sword and Dragon Saber" },
+    "creator": { "zh": "金庸", "en": "Jin Yong (Louis Cha)" },
+    "divergences": [
+      { "story": { "zh": "蒙哥親征襄陽，死於城下。", "en": "Möngke leads the attack on Xiangyang and dies beneath its walls." }, "history": { "zh": "蒙哥於1259年死於四川釣魚城下，從未進攻襄陽。", "en": "Möngke died in 1259 at Diaoyu Fortress in Sichuan and never attacked Xiangyang." } },
+      { "story": { "zh": "郭靖、黃蓉在襄陽陷落時殉城。", "en": "Guo Jing and Huang Rong die when Xiangyang falls." }, "history": { "zh": "守將呂文煥在樊城失陷、援絕之後開城投降。", "en": "Commander Lü Wenhuan surrendered after Fancheng fell and no relief could get through." } }
+    ]
+  },
+  "phases": [
+    {
+      "id": "s-mongke-assault", "order": 5, "mode": "story", "confidence": "fiction",
+      "dateLabel": { "zh": "小說：約1259年", "en": "Novel: c. 1259" },
+      "title": { "zh": "蒙哥大軍壓境", "en": "Möngke's host arrives" },
+      "desc": { "zh": "（小說情節）蒙古大汗親率大軍南下猛攻襄陽，郭靖、黃蓉率軍民死守城牆。", "en": "(Novel) The Great Khan leads a vast army south against Xiangyang. Guo Jing and Huang Rong rally soldiers and townsfolk to hold the walls." },
+      "camera": { "target": [0, 30], "distance": 70, "pitch": 45, "yaw": 0 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
+        { "unit": "guo-jing", "pos": [0, 23], "facing": 180 },
+        { "unit": "mongol-main", "pos": [0, 42], "facing": 0, "formation": "line", "state": "fighting" },
+        { "unit": "mongke-guard", "pos": [0, 56], "facing": 0 }
+      ],
+      "supply": [{ "route": "song-han", "status": "open" }, { "route": "mongol-north", "status": "open" }]
+    },
+    {
+      "id": "s-mongke-dies", "order": 6, "mode": "story", "confidence": "fiction",
+      "dateLabel": { "zh": "小說：約1259年", "en": "Novel: c. 1259" },
+      "title": { "zh": "大汗殞命城下", "en": "The Khan falls at the walls" },
+      "desc": { "zh": "（小說情節）楊過於亂軍中擊殺蒙哥，蒙古大軍撤退，襄陽之圍暫解。史實：蒙哥死於四川釣魚城下，並非襄陽。", "en": "(Novel) Yang Guo kills Möngke in the chaos of battle and the Mongol army withdraws. Historically, Möngke died at Diaoyu Fortress in Sichuan, not at Xiangyang." },
+      "camera": { "target": [0, 50], "distance": 45, "pitch": 40, "yaw": 20 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
+        { "unit": "guo-jing", "pos": [0, 30], "facing": 180, "state": "fighting" },
+        { "unit": "yang-guo", "pos": [3, 53], "facing": 180, "state": "fighting" },
+        { "unit": "mongke-guard", "pos": [0, 56], "state": "destroyed" },
+        { "unit": "mongol-main", "pos": [0, 75], "facing": 180, "formation": "column", "state": "routed" }
+      ],
+      "supply": [{ "route": "song-han", "status": "open" }, { "route": "mongol-north", "status": "open" }]
+    },
+    {
+      "id": "h-forts", "order": 10, "mode": "history", "confidence": "sourced",
+      "dateLabel": { "zh": "1268年", "en": "1268" },
+      "title": { "zh": "築堡封江", "en": "Forts on the river" },
+      "desc": { "zh": "阿朮與劉整率軍抵達，在鹿門山與白河口築堡，扼住漢水，開始長期圍困，而非強攻城牆。", "en": "Aju and Liu Zheng arrive and build forts at Lumen Mountain and the mouth of the Bai River, choking the Han. The blockade begins: the walls are not stormed." },
+      "sources": [{ "ref": "元史·阿朮傳" }, { "ref": "元史·劉整傳" }, { "ref": "宋史·度宗本紀" }],
+      "camera": { "target": [30, 5], "distance": 110, "pitch": 55, "yaw": -15 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
+        { "unit": "mongol-main", "pos": [28, -34], "facing": 200, "formation": "line", "state": "moving" },
+        { "unit": "mongol-navy", "pos": [30, -2], "facing": 270, "formation": "convoy" }
+      ],
+      "supply": [{ "route": "song-han", "status": "contested" }, { "route": "song-upstream", "status": "open" }, { "route": "mongol-north", "status": "open" }]
+    },
+    {
+      "id": "h-relief-fails", "order": 20, "mode": "history", "confidence": "sourced",
+      "dateLabel": { "zh": "1269–1271年", "en": "1269–1271" },
+      "title": { "zh": "援軍屢敗，水師成形", "en": "Relief fails, a navy is born" },
+      "desc": { "zh": "劉整督造戰船、日夜操練水軍。夏貴、范文虎先後率宋軍船隊溯漢水來援，皆被擊退，下游補給線被切斷。", "en": "Liu Zheng builds war boats and drills crews day and night. Song relief fleets under Xia Gui and Fan Wenhu sail up the Han and are beaten back in turn. The downstream supply line is cut." },
+      "sources": [{ "ref": "元史·劉整傳" }, { "ref": "宋史·度宗本紀" }],
+      "camera": { "target": [35, 35], "distance": 120, "pitch": 55, "yaw": 10 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
+        { "unit": "mongol-main", "pos": [0, 0], "formation": "siege-ring" },
+        { "unit": "mongol-navy", "pos": [44, 24], "facing": 160, "formation": "convoy", "state": "fighting" },
+        { "unit": "song-relief", "pos": [52, 62], "facing": 350, "formation": "convoy", "state": "routed" }
+      ],
+      "supply": [{ "route": "song-han", "status": "cut" }, { "route": "song-upstream", "status": "contested" }, { "route": "mongol-north", "status": "open" }]
+    },
+    {
+      "id": "h-zhang-run", "order": 30, "mode": "history", "confidence": "sourced",
+      "dateLabel": { "zh": "1272年夏", "en": "Summer 1272" },
+      "title": { "zh": "張順、張貴突圍入城", "en": "The Zhang brothers run the blockade" },
+      "desc": { "zh": "張順、張貴招募約三千名死士，乘百艘輕舟順漢水而下，衝破封鎖，把鹽和布運入久困的襄陽。張順戰死。", "en": "Zhang Shun and Zhang Gui recruit about 3,000 volunteers and sail some hundred light boats down the Han, break through the blockade and bring salt and cloth into starving Xiangyang. Zhang Shun is killed." },
+      "sources": [{ "ref": "宋史·忠義傳·張順、張貴" }],
+      "camera": { "target": [-20, 0], "distance": 60, "pitch": 40, "yaw": -40 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
+        { "unit": "mongol-main", "pos": [0, 0], "formation": "siege-ring" },
+        { "unit": "mongol-navy", "pos": [-24, 0], "facing": 270, "formation": "line", "state": "fighting" },
+        { "unit": "zhang-relief", "pos": [-12, 2], "facing": 90, "formation": "convoy", "state": "fighting" }
+      ],
+      "supply": [{ "route": "song-han", "status": "cut" }, { "route": "song-upstream", "status": "contested" }, { "route": "mongol-north", "status": "open" }]
+    },
+    {
+      "id": "h-zhang-gui", "order": 40, "mode": "history", "confidence": "sourced",
+      "dateLabel": { "zh": "1272年秋", "en": "Autumn 1272" },
+      "title": { "zh": "張貴突圍戰死", "en": "Zhang Gui's breakout fails" },
+      "desc": { "zh": "張貴試圖再次突圍，與下游的宋軍會合。約定的援軍未到，他被俘後遇害。從此襄陽再無外援。", "en": "Zhang Gui tries to break out downstream to meet a Song army. The promised help never comes; he is captured and killed. Xiangyang is now fully isolated." },
+      "sources": [{ "ref": "宋史·忠義傳·張順、張貴" }],
+      "camera": { "target": [36, 12], "distance": 70, "pitch": 45, "yaw": 15 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
+        { "unit": "mongol-main", "pos": [0, 0], "formation": "siege-ring" },
+        { "unit": "mongol-navy", "pos": [40, 18], "facing": 330, "formation": "line", "state": "fighting" },
+        { "unit": "zhang-relief", "pos": [34, 9], "facing": 120, "formation": "convoy", "state": "destroyed" }
+      ],
+      "supply": [{ "route": "song-han", "status": "cut" }, { "route": "song-upstream", "status": "cut" }, { "route": "mongol-north", "status": "open" }]
+    },
+    {
+      "id": "h-fancheng", "order": 50, "mode": "history", "confidence": "sourced",
+      "dateLabel": { "zh": "1273年正月", "en": "Early 1273" },
+      "title": { "zh": "回回砲破樊城", "en": "Trebuchets break Fancheng" },
+      "desc": { "zh": "元軍焚毀襄樊浮橋，使兩城無法互援。亦思馬因建造的配重式回回砲轟擊樊城，城陷，守將范天順自盡，牛富巷戰而死。", "en": "Yuan troops burn the floating bridge so the two cities can no longer help each other. Counterweight trebuchets built by Ismāʿīl batter Fancheng until it falls. Fan Tianshun takes his own life; Niu Fu dies fighting in the streets." },
+      "sources": [{ "ref": "元史·亦思馬因傳" }, { "ref": "宋史·忠義傳·牛富" }],
+      "camera": { "target": [-2, -20], "distance": 55, "pitch": 40, "yaw": 160 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
+        { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison", "state": "destroyed" },
+        { "unit": "mongol-main", "pos": [-2, -14], "formation": "siege-ring", "state": "fighting" },
+        { "unit": "mongol-navy", "pos": [10, 0], "facing": 270, "formation": "line" },
+        { "unit": "huihui-pao", "pos": [-2, -36], "facing": 0, "formation": "line", "state": "fighting" }
+      ],
+      "supply": [{ "route": "song-han", "status": "cut" }, { "route": "song-upstream", "status": "cut" }, { "route": "mongol-north", "status": "open" }],
+      "structuresRemoved": ["bridge"]
+    },
+    {
+      "id": "h-surrender", "order": 60, "mode": "history", "confidence": "sourced",
+      "dateLabel": { "zh": "1273年二月", "en": "Feb–Mar 1273" },
+      "title": { "zh": "呂文煥開城", "en": "Lü Wenhuan surrenders" },
+      "desc": { "zh": "回回砲移至漢水北岸，轟擊襄陽城樓，城中震動。援軍斷絕，呂文煥開城投降。南宋門戶洞開。", "en": "The trebuchets are moved to the north bank and hit Xiangyang's towers, shaking the city. With no hope of relief, Lü Wenhuan opens the gates. The road to the Yangtze lies open." },
+      "sources": [{ "ref": "元史·亦思馬因傳" }, { "ref": "宋史·度宗本紀" }],
+      "camera": { "target": [0, 6], "distance": 75, "pitch": 50, "yaw": 0 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison", "state": "surrendered" },
+        { "unit": "mongol-main", "pos": [0, 14], "formation": "siege-ring" },
+        { "unit": "mongol-navy", "pos": [14, 0], "facing": 270, "formation": "line" },
+        { "unit": "huihui-pao", "pos": [2, -6], "facing": 180, "formation": "line", "state": "fighting" }
+      ],
+      "supply": [{ "route": "song-han", "status": "cut" }, { "route": "song-upstream", "status": "cut" }, { "route": "mongol-north", "status": "open" }],
+      "structuresRemoved": ["bridge"]
+    },
+    {
+      "id": "s-xiangyang-falls", "order": 60, "mode": "story", "replacesEventId": "h-surrender", "confidence": "fiction",
+      "dateLabel": { "zh": "小說：襄陽城破", "en": "Novel: the fall" },
+      "title": { "zh": "郭靖、黃蓉殉城", "en": "Guo Jing and Huang Rong fall with the city" },
+      "desc": { "zh": "（小說情節，見《倚天屠龍記》開篇的回顧）襄陽終於失守，郭靖、黃蓉與城共存亡。史實：守將呂文煥是開城投降的。", "en": "(Novel, recalled at the start of The Heaven Sword and Dragon Saber) Xiangyang finally falls, and Guo Jing and Huang Rong die defending it. Historically, commander Lü Wenhuan surrendered the city." },
+      "camera": { "target": [0, 14], "distance": 55, "pitch": 45, "yaw": 30 },
+      "units": [
+        { "unit": "song-xy", "pos": [0, 14], "formation": "garrison", "state": "destroyed" },
+        { "unit": "guo-jing", "pos": [0, 8], "state": "destroyed" },
+        { "unit": "mongol-main", "pos": [0, 14], "formation": "siege-ring", "state": "fighting" },
+        { "unit": "mongol-navy", "pos": [14, 0], "facing": 270, "formation": "line" },
+        { "unit": "huihui-pao", "pos": [2, -6], "facing": 180, "formation": "line", "state": "fighting" }
+      ],
+      "supply": [{ "route": "song-han", "status": "cut" }, { "route": "song-upstream", "status": "cut" }, { "route": "mongol-north", "status": "open" }],
+      "structuresRemoved": ["bridge"]
+    }
+  ]
+}

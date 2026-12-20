@@ -1,0 +1,295 @@
+import { Canvas } from '@react-three/fiber'
+import { useEffect, useMemo } from 'react'
+import { battleById, warOfBattle } from '../content'
+import { matchPhaseIndex, resolvePhases } from '../engine/modeResolver'
+import { makeHeightFn } from '../engine/terrain'
+import { useT } from '../i18n'
+import { CameraRig } from '../scene/CameraRig'
+import { Supply } from '../scene/Supply'
+import { Units } from '../scene/Units'
+import { Structures, Terrain } from '../scene/World'
+import { themes, themeVars } from '../themes'
+import type { Battle, Confidence, Phase } from '../schema/battle'
+import { href, type BattleParams } from '../state/route'
+import { useViewer } from '../state/store'
+import { LangToggle, ModeToggle } from './Toggles'
+import { WebGLGuard } from './WebGLGuard'
+
+const PHASE_SECONDS = 7
+
+export function BattleView({ id, params }: { id: string; params: BattleParams }) {
+  const battle = battleById.get(id)
+  if (!battle) return <p className="missing">Unknown battle: {id}</p>
+  return <BattleViewInner battle={battle} params={params} />
+}
+
+function BattleViewInner({ battle, params }: { battle: Battle; params: BattleParams }) {
+  const { t, l } = useT()
+  const { mode, phaseIndex, playing, showSupply, setMode, goTo, setPlaying, toggleSupply } = useViewer()
+  const phases = useMemo(() => resolvePhases(battle, mode), [battle, mode])
+  const idx = Math.min(phaseIndex, phases.length - 1)
+  const phase = phases[idx]
+  const height = useMemo(() => makeHeightFn(battle), [battle])
+  const war = warOfBattle(battle.id)
+  const theme = war?.theme ?? 'ink-wash'
+  const paper = themes[theme].paper
+
+  // reset when entering a battle (or following a deep link)
+  useEffect(() => {
+    const st = useViewer.getState()
+    if (params.lang) st.setLang(params.lang)
+    const m = params.mode && battle.meta.modes.includes(params.mode) ? params.mode : 'history'
+    const count = resolvePhases(battle, m).length
+    st.setMode(m, Math.min(params.phase ?? 0, count - 1))
+    st.setPlaying(false)
+  }, [battle, params])
+
+  // autoplay
+  useEffect(() => {
+    if (!playing) return
+    if (idx >= phases.length - 1) {
+      setPlaying(false)
+      return
+    }
+    const h = setTimeout(() => goTo(idx + 1), PHASE_SECONDS * 1000)
+    return () => clearTimeout(h)
+  }, [playing, idx, phases.length, goTo, setPlaying])
+
+  // keyboard: space = play, [ ] or , . = step
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key === ' ') {
+        e.preventDefault()
+        setPlaying(!useViewer.getState().playing)
+      } else if (e.key === '.' || e.key === ']') goTo(Math.min(phases.length - 1, idx + 1))
+      else if (e.key === ',' || e.key === '[') goTo(Math.max(0, idx - 1))
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [idx, phases.length, goTo, setPlaying])
+
+  const switchMode = (m: 'history' | 'story') => {
+    if (m === mode) return
+    const next = resolvePhases(battle, m)
+    setMode(m, matchPhaseIndex(phase, next))
+  }
+
+  return (
+    <div className={`battle ${mode} theme-${theme}`} style={themeVars(theme)}>
+      <WebGLGuard fallback={<p className="no-webgl">{t('noWebgl')}</p>}>
+      <Canvas camera={{ fov: 45, near: 0.5, far: 1200, position: [0, 90, 120] }} dpr={[1, 2]}>
+        <color attach="background" args={[paper]} />
+        <fog attach="fog" args={[paper, 160, 420]} />
+        <hemisphereLight args={['#fff6e0', '#7f7456', 1.2]} />
+        <directionalLight position={[80, 140, 50]} intensity={1.7} />
+        <Terrain battle={battle} height={height} />
+        <Structures battle={battle} height={height} phase={phase} />
+        <Units battle={battle} height={height} phase={phase} />
+        {showSupply && <Supply battle={battle} height={height} phase={phase} />}
+        <CameraRig phase={phase} height={height} />
+      </Canvas>
+      </WebGLGuard>
+
+      <header className="topbar">
+        <a className="back" href={war ? href({ kind: 'war', id: war.id }) : href({ kind: 'home' })}>
+          ← {war ? l(war.title) : t('backHome')}
+        </a>
+        <div className="title">
+          <h1>{l(battle.meta.title)}</h1>
+          <span>
+            {l(battle.meta.dates)} · {l(battle.meta.location)}
+          </span>
+          {battle.draft && <span className="badge draft">{t('draft')}</span>}
+        </div>
+        <div className="tools">
+          <ModeToggle onChange={switchMode} available={battle.meta.modes} />
+          <button className={`chip ${showSupply ? 'on' : ''}`} onClick={toggleSupply}>
+            {t('supply')}
+          </button>
+          <LangToggle />
+        </div>
+      </header>
+
+      <SidePanel battle={battle} phase={phase} />
+      <Legend battle={battle} />
+
+      <footer className="timeline">
+        <div className="transport">
+          <button onClick={() => goTo(Math.max(0, idx - 1))} aria-label={t('prev')} disabled={idx === 0}>
+            ◀
+          </button>
+          <button className="play" onClick={() => setPlaying(!playing)}>
+            {playing ? `❚❚ ${t('pause')}` : `▶ ${t('play')}`}
+          </button>
+          <button onClick={() => goTo(Math.min(phases.length - 1, idx + 1))} aria-label={t('next')} disabled={idx >= phases.length - 1}>
+            ▶
+          </button>
+        </div>
+        <ol className="phases">
+          {phases.map((p, i) => (
+            <li key={p.id} className={`${i === idx ? 'current' : ''} ${p.mode === 'story' ? 'story' : ''} ${i < idx ? 'past' : ''}`}>
+              <button onClick={() => goTo(i)}>
+                <span className="dot" />
+                <span className="date">{l(p.dateLabel)}</span>
+                <span className="name">{l(p.title)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="hint">{t('controls')}</p>
+      </footer>
+    </div>
+  )
+}
+
+function ConfidenceBadge({ c }: { c: Confidence }) {
+  const { t } = useT()
+  return <span className={`badge conf-${c}`}>{t(c)}</span>
+}
+
+function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
+  const { t, l } = useT()
+  const panel = useViewer((s) => s.panel)
+  const setPanel = useViewer((s) => s.setPanel)
+  const mode = useViewer((s) => s.mode)
+  const units = useMemo(() => new Map([...battle.units, ...battle.storyOnlyUnits].map((u) => [u.id, u])), [battle])
+  const factions = useMemo(() => new Map(battle.factions.map((f) => [f.id, f])), [battle])
+  const tabs: ('phase' | 'background' | 'people' | 'compare')[] = ['phase', 'background', 'people', ...(battle.story ? (['compare'] as const) : [])]
+
+  return (
+    <aside className="side">
+      <nav className="tabs">
+        {tabs.map((k) => (
+          <button key={k} className={panel === k ? 'on' : ''} onClick={() => setPanel(k)}>
+            {t(k)}
+          </button>
+        ))}
+      </nav>
+      <div className="side-body">
+        {panel === 'phase' && (
+          <article>
+            <div className="phase-head">
+              <span className="date">{l(phase.dateLabel)}</span>
+              <ConfidenceBadge c={phase.confidence} />
+            </div>
+            <h2>{l(phase.title)}</h2>
+            <p>{l(phase.desc)}</p>
+            <h4>{t('units')}</h4>
+            <ul className="unit-list">
+              {phase.units.map((s) => {
+                const u = units.get(s.unit)
+                if (!u) return null
+                const f = factions.get(u.faction)
+                return (
+                  <li key={s.unit}>
+                    <span className="swatch" style={{ background: f?.color }} />
+                    <span className="u-name">
+                      {l(u.name)}
+                      {u.commander && <small> · {l(u.commander)}</small>}
+                    </span>
+                    {u.type !== 'hero' && (
+                      <span className="u-str" title={l(u.strength.note)}>
+                        {fmtRange(u.strength.min, u.strength.max)} <ConfidenceBadge c={u.strength.confidence} />
+                      </span>
+                    )}
+                    {u.type === 'hero' && <ConfidenceBadge c="fiction" />}
+                  </li>
+                )
+              })}
+            </ul>
+            {phase.sources.length > 0 && (
+              <>
+                <h4>{t('sources')}</h4>
+                <ul className="sources">
+                  {phase.sources.map((s) => (
+                    <li key={s.ref}>{s.url ? <a href={s.url}>{s.ref}</a> : s.ref}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </article>
+        )}
+        {panel === 'background' && (
+          <article>
+            {battle.background.map((s) => (
+              <section key={s.heading.en}>
+                <h3>{l(s.heading)}</h3>
+                <p>{l(s.body)}</p>
+              </section>
+            ))}
+          </article>
+        )}
+        {panel === 'people' && (
+          <ul className="people">
+            {battle.people
+              .filter((p) => mode === 'story' || p.mode !== 'story')
+              .map((p) => (
+                <li key={p.id}>
+                  <div className="p-head">
+                    <b>{l(p.name)}</b>
+                    <ConfidenceBadge c={p.mode === 'story' ? 'fiction' : 'sourced'} />
+                  </div>
+                  <small>{l(p.role)}</small>
+                  <p>{l(p.bio)}</p>
+                </li>
+              ))}
+          </ul>
+        )}
+        {panel === 'compare' && battle.story && (
+          <article>
+            <p className="story-work">
+              <b>{t('storyWork')}：</b>
+              {l(battle.story.work)}
+            </p>
+            <table className="compare">
+              <thead>
+                <tr>
+                  <th>{t('inStory')}</th>
+                  <th>{t('inHistory')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {battle.story.divergences.map((d, i) => (
+                  <tr key={i}>
+                    <td>{l(d.story)}</td>
+                    <td>{l(d.history)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </article>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function Legend({ battle }: { battle: Battle }) {
+  const { t, l } = useT()
+  return (
+    <div className="legend">
+      {battle.factions.map((f) => (
+        <span key={f.id}>
+          <i style={{ background: f.color }} /> {l(f.name)}
+        </span>
+      ))}
+      <span>
+        <i className="line open" /> {t('open')}
+      </span>
+      <span>
+        <i className="line contested" /> {t('contested')}
+      </span>
+      <span>
+        <i className="line cut" /> {t('cut')}
+      </span>
+    </div>
+  )
+}
+
+function fmtRange(min: number, max: number) {
+  const f = (n: number) => (n >= 10000 ? `${+(n / 10000).toFixed(1)}萬` : n.toLocaleString())
+  const fe = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+  const lang = useViewer.getState().lang
+  const fmt = lang === 'zh' ? f : fe
+  return min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`
+}

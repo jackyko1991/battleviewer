@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.pixi/
+*.tsbuildinfo
+.DS_Store
+.vite/

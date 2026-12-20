@@ -1,0 +1,32 @@
+{
+  "assets": [
+    {
+      "file": "app/public/art/song-yuan-kublai-hunting.jpg",
+      "title": {
+        "zh": "劉貫道《元世祖出獵圖》（1280）",
+        "en": "Liu Guandao, Kublai Khan Hunting (1280)"
+      },
+      "holder": {
+        "zh": "國立故宮博物院",
+        "en": "National Palace Museum, Taipei"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:Liu-Kuan-Tao-Jagd.JPG",
+      "license": "Public domain",
+      "changes": "Resized to 1600px, recompressed"
+    },
+    {
+      "file": "app/public/art/crusades-hattin-matthew-paris.jpg",
+      "title": {
+        "zh": "馬修·帕里斯《大編年史》中的哈丁之戰（1235–59）",
+        "en": "Matthew Paris, Battle of Hattin, Chronica Majora (1235–59)"
+      },
+      "holder": {
+        "zh": "劍橋大學基督聖體學院",
+        "en": "Corpus Christi College, Cambridge"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:Saladin_captures_Holy_Cross_from_Guy_of_Lusignan_at_battle_of_Hadin_in_1187,_Matthew_Paris%27s_Chronica_Maiora,_1235-59_(24034025387).jpg",
+      "license": "Public domain",
+      "changes": "Resized to 1600px, converted to RGB, recompressed"
+    }
+  ]
+}

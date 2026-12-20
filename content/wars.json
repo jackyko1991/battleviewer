@@ -1,0 +1,409 @@
+{
+  "areas": [
+    {
+      "id": "east-asia",
+      "name": {
+        "zh": "東亞",
+        "en": "East Asia"
+      },
+      "color": "#b23a26",
+      "center": [33, 112],
+      "radius": 16,
+      "labelAt": [25, 106]
+    },
+    {
+      "id": "europe-west-asia",
+      "name": {
+        "zh": "歐洲與西亞",
+        "en": "Europe & West Asia"
+      },
+      "color": "#835607",
+      "center": [40, 22],
+      "radius": 20,
+      "labelAt": [42, 24]
+    }
+  ],
+  "wars": [
+    {
+      "id": "three-kingdoms",
+      "title": {
+        "zh": "三國鼎立",
+        "en": "The Three Kingdoms"
+      },
+      "period": {
+        "zh": "東漢末至三國（184–280）",
+        "en": "Late Han to Three Kingdoms (184–280)"
+      },
+      "startYear": 184,
+      "endYear": 280,
+      "region": {
+        "zh": "中國",
+        "en": "China"
+      },
+      "area": "east-asia",
+      "location": [29.87, 113.62],
+      "sides": [
+        {
+          "id": "cao",
+          "name": {
+            "zh": "曹操",
+            "en": "Cao Cao"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#2f3e66",
+            "fg": "#f1e6c8",
+            "emblem": "char",
+            "char": "曹"
+          },
+          "confidence": "legend",
+          "note": {
+            "zh": "以姓氏為旗號是當時軍中慣例；旗色出自後世戲曲與小說的傳統。",
+            "en": "Surname banners were common practice; the colours follow later opera and novel tradition."
+          }
+        },
+        {
+          "id": "sun",
+          "name": {
+            "zh": "孫權",
+            "en": "Sun Quan"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#8a1c1c",
+            "fg": "#f1e6c8",
+            "emblem": "char",
+            "char": "孫"
+          },
+          "confidence": "legend",
+          "note": {
+            "zh": "旗色依後世傳統。",
+            "en": "Colour follows later tradition."
+          }
+        },
+        {
+          "id": "liu",
+          "name": {
+            "zh": "劉備",
+            "en": "Liu Bei"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#2e6b3a",
+            "fg": "#f1e6c8",
+            "emblem": "char",
+            "char": "劉"
+          },
+          "confidence": "legend",
+          "note": {
+            "zh": "旗色依後世傳統。",
+            "en": "Colour follows later tradition."
+          }
+        }
+      ],
+      "summary": {
+        "zh": "漢室衰微，群雄割據，最終形成魏、蜀、吳三分天下。這段歷史因《三國演義》而家喻戶曉，也是史實與故事差距最大的時代之一。",
+        "en": "As Han rule collapsed, warlords carved up China until three states (Wei, Shu and Wu) divided the realm. The novel Romance of the Three Kingdoms made the era famous, and its gap between history and story is one of the widest."
+      },
+      "art": null,
+      "palette": "#5b6b58",
+      "theme": "ink-wash",
+      "campaigns": [
+        {
+          "id": "chibi",
+          "battle": null,
+          "title": {
+            "zh": "赤壁之戰",
+            "en": "Battle of Red Cliffs"
+          },
+          "date": {
+            "zh": "208年",
+            "en": "208"
+          },
+          "teaser": {
+            "zh": "孫劉聯軍以火攻擊退曹操南下大軍。",
+            "en": "The Sun–Liu alliance turns back Cao Cao's southern invasion with fire."
+          }
+        }
+      ]
+    },
+    {
+      "id": "jin-qin",
+      "title": {
+        "zh": "東晉與前秦",
+        "en": "Eastern Jin vs Former Qin"
+      },
+      "period": {
+        "zh": "376–383",
+        "en": "376–383"
+      },
+      "startYear": 376,
+      "endYear": 383,
+      "region": {
+        "zh": "中國",
+        "en": "China"
+      },
+      "area": "east-asia",
+      "location": [32.58, 116.79],
+      "sides": [
+        {
+          "id": "jin",
+          "name": {
+            "zh": "東晉",
+            "en": "Eastern Jin"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#ece8dc",
+            "fg": "#2b2520",
+            "emblem": "char",
+            "char": "晉"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "晉朝自居「金德」，崇尚白色。",
+            "en": "The Jin took metal (金德) as their element, associated with white."
+          }
+        },
+        {
+          "id": "qin",
+          "name": {
+            "zh": "前秦",
+            "en": "Former Qin"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#3d4a2a",
+            "fg": "#efe3c0",
+            "emblem": "char",
+            "char": "秦"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "旗色無可靠記載，此為示意。",
+            "en": "No reliable record of colours; illustrative only."
+          }
+        }
+      ],
+      "summary": {
+        "zh": "前秦苻堅統一北方後揮軍南下，欲一舉滅晉。",
+        "en": "Having united the north, Fu Jian of Former Qin marches south to finish the Jin."
+      },
+      "art": null,
+      "palette": "#6a5f7a",
+      "theme": "ink-wash",
+      "campaigns": [
+        {
+          "id": "feishui",
+          "battle": null,
+          "title": {
+            "zh": "淝水之戰",
+            "en": "Battle of Fei River"
+          },
+          "date": {
+            "zh": "383年",
+            "en": "383"
+          },
+          "teaser": {
+            "zh": "一次後撤演變成全軍潰敗，留下「草木皆兵」的成語。",
+            "en": "A tactical withdrawal turns into a rout, and gives Chinese a famous idiom."
+          }
+        }
+      ]
+    },
+    {
+      "id": "crusades",
+      "title": {
+        "zh": "十字軍東征",
+        "en": "The Crusades"
+      },
+      "period": {
+        "zh": "1096–1291",
+        "en": "1096–1291"
+      },
+      "startYear": 1096,
+      "endYear": 1291,
+      "region": {
+        "zh": "黎凡特",
+        "en": "The Levant"
+      },
+      "area": "europe-west-asia",
+      "location": [32.8, 35.45],
+      "sides": [
+        {
+          "id": "jerusalem",
+          "name": {
+            "zh": "耶路撒冷王國",
+            "en": "Kingdom of Jerusalem"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#f4f1e8",
+            "fg": "#d4a017",
+            "emblem": "jerusalem-cross"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "白底金色耶路撒冷十字紋章見於十三世紀初的記載，1187年是否已使用尚難確定。",
+            "en": "Gold Jerusalem cross on white: attested from the early 13th century; its use by 1187 is uncertain."
+          }
+        },
+        {
+          "id": "ayyubid",
+          "name": {
+            "zh": "阿尤布王朝（薩拉丁）",
+            "en": "Ayyubids (Saladin)"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#e0b12a",
+            "emblem": "none"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "編年史記載薩拉丁軍中使用黃色旗幟。",
+            "en": "Chroniclers describe yellow banners in Saladin's army."
+          }
+        }
+      ],
+      "summary": {
+        "zh": "歐洲十字軍與伊斯蘭諸政權在聖地爭戰近兩百年。",
+        "en": "Nearly two centuries of war between European crusaders and Muslim powers over the Holy Land."
+      },
+      "art": "art/crusades-hattin-matthew-paris.jpg",
+      "palette": "#7a5a3a",
+      "theme": "parchment",
+      "campaigns": [
+        {
+          "id": "hattin",
+          "battle": null,
+          "title": {
+            "zh": "哈丁之戰",
+            "en": "Battle of Hattin"
+          },
+          "date": {
+            "zh": "1187年",
+            "en": "1187"
+          },
+          "teaser": {
+            "zh": "缺水的十字軍在哈丁角被薩拉丁圍殲，耶路撒冷隨之失陷。",
+            "en": "Cut off from water, the crusader army is destroyed by Saladin at the Horns of Hattin, and Jerusalem falls."
+          }
+        }
+      ]
+    },
+    {
+      "id": "song-yuan",
+      "title": {
+        "zh": "宋元戰爭",
+        "en": "Mongol Conquest of the Song"
+      },
+      "period": {
+        "zh": "1235–1279",
+        "en": "1235–1279"
+      },
+      "startYear": 1235,
+      "endYear": 1279,
+      "region": {
+        "zh": "中國",
+        "en": "China"
+      },
+      "area": "east-asia",
+      "location": [32.01, 112.12],
+      "sides": [
+        {
+          "id": "song",
+          "name": {
+            "zh": "南宋",
+            "en": "Southern Song"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#b3261e",
+            "fg": "#f6e7b0",
+            "emblem": "char",
+            "char": "宋"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "宋代沒有國旗，軍隊以主帥旗號為標誌；宋朝自居「火德」，故以紅色表示。",
+            "en": "There were no national flags; Song armies flew their commanders' banners. Red reflects the dynasty's chosen element, fire (火德)."
+          }
+        },
+        {
+          "id": "mongol",
+          "name": {
+            "zh": "蒙古",
+            "en": "Mongols"
+          },
+          "banner": {
+            "kind": "tug",
+            "color": "#f4f1e8"
+          },
+          "confidence": "sourced",
+          "note": {
+            "zh": "九斿白纛：以白色馬尾製成的軍旗（禿黑），成吉思汗即位時所立。",
+            "en": "The nine-tailed white standard (tug) of white horse-hair, raised at Chinggis Khan's enthronement in 1206."
+          }
+        }
+      ],
+      "summary": {
+        "zh": "蒙古與南宋之間長達四十餘年的戰爭。南宋憑長江、漢水與山城頑強抵抗，最終在襄陽陷落後走向滅亡。這也是金庸「射鵰三部曲」的歷史舞台。",
+        "en": "A war of more than forty years between the Mongols and the Southern Song. The Song held out behind the Yangtze, the Han River and fortified mountain cities, until Xiangyang fell and the dynasty collapsed. It is also the historical stage of Jin Yong's Condor Trilogy."
+      },
+      "art": "art/song-yuan-kublai-hunting.jpg",
+      "palette": "#8a4b2a",
+      "theme": "ink-wash",
+      "campaigns": [
+        {
+          "id": "diaoyu",
+          "battle": null,
+          "title": {
+            "zh": "釣魚城之戰",
+            "en": "Siege of Diaoyu Fortress"
+          },
+          "date": {
+            "zh": "1259年",
+            "en": "1259"
+          },
+          "teaser": {
+            "zh": "大汗蒙哥死於此城下。",
+            "en": "Where the Great Khan Möngke really died."
+          }
+        },
+        {
+          "id": "xiangyang",
+          "battle": "xiangyang",
+          "title": {
+            "zh": "襄樊之戰",
+            "en": "Siege of Xiangyang–Fancheng"
+          },
+          "date": {
+            "zh": "1268–1273年",
+            "en": "1268–1273"
+          },
+          "teaser": {
+            "zh": "六年圍城、水路封鎖與回回砲：南宋門戶的陷落。",
+            "en": "Six years of blockade, river war and counterweight trebuchets: the fall of the Song's gateway."
+          }
+        },
+        {
+          "id": "yamen",
+          "battle": null,
+          "title": {
+            "zh": "崖山海戰",
+            "en": "Battle of Yamen"
+          },
+          "date": {
+            "zh": "1279年",
+            "en": "1279"
+          },
+          "teaser": {
+            "zh": "南宋最後的艦隊覆滅。",
+            "en": "The last Song fleet is destroyed."
+          }
+        }
+      ]
+    }
+  ]
+}

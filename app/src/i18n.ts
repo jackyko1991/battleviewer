@@ -1,0 +1,69 @@
+import type { L10n } from './schema/battle'
+import { useViewer, type Lang } from './state/store'
+
+/** UI chrome strings. Content strings live in battle.json as {zh, en}. */
+const ui = {
+  appName: { zh: '戰史三維', en: 'BattleViewer' },
+  history: { zh: '史實', en: 'History' },
+  story: { zh: '故事', en: 'Story' },
+  play: { zh: '播放', en: 'Play' },
+  pause: { zh: '暫停', en: 'Pause' },
+  prev: { zh: '上一階段', en: 'Previous phase' },
+  next: { zh: '下一階段', en: 'Next phase' },
+  supply: { zh: '補給線', en: 'Supply lines' },
+  phase: { zh: '戰況', en: 'Phase' },
+  background: { zh: '歷史背景', en: 'Background' },
+  people: { zh: '人物', en: 'People' },
+  compare: { zh: '史實與故事', en: 'History vs Story' },
+  sources: { zh: '史料出處', en: 'Sources' },
+  units: { zh: '部隊', en: 'Forces' },
+  strength: { zh: '兵力', en: 'Strength' },
+  draft: { zh: '草稿：內容待考證', en: 'Draft: content still being verified' },
+  sourced: { zh: '史料', en: 'Sourced' },
+  inferred: { zh: '推斷', en: 'Inferred' },
+  legend: { zh: '傳說', en: 'Legend' },
+  fiction: { zh: '虛構', en: 'Fiction' },
+  open: { zh: '暢通', en: 'Open' },
+  contested: { zh: '受威脅', en: 'Contested' },
+  cut: { zh: '被切斷', en: 'Cut' },
+  storyWork: { zh: '故事來源', en: 'Story source' },
+  inStory: { zh: '故事中', en: 'In the story' },
+  inHistory: { zh: '史實上', en: 'In history' },
+  tagline: {
+    zh: '在三維地圖上重現世界各地的歷史戰役：陣型、補給線、時間線，並對照史實與故事。',
+    en: 'Battles from across history in 3D: formations, supply lines and timelines, with the record set beside the stories told about it.',
+  },
+  belligerents: { zh: '交戰方與旗號', en: 'Belligerents & banners' },
+  playable: { zh: '可進入', en: 'playable' },
+  close: { zh: '關閉', en: 'Close' },
+  aboutWar: { zh: '戰爭概覽', en: 'About this war' },
+  chooseWar: { zh: '選擇戰爭', en: 'Choose a war' },
+  campaigns: { zh: '戰役', en: 'Campaigns' },
+  enter: { zh: '進入戰場', en: 'Enter battle' },
+  comingSoon: { zh: '即將推出', en: 'Coming soon' },
+  credits: { zh: '圖像出處', en: 'Image credits' },
+  backHome: { zh: '返回首頁', en: 'All wars' },
+  backWar: { zh: '返回戰爭', en: 'Back to war' },
+  openSource: { zh: '開源教育專案', en: 'An open-source history education project' },
+  noWebgl: {
+    zh: '瀏覽器目前無法使用 WebGL，三維畫面無法顯示。請確認已開啟「使用圖形加速功能」，然後完全結束瀏覽器（Mac：⌘Q）再重新開啟；若仍失敗，可在網址列輸入 chrome://gpu 檢查 WebGL 狀態。文字內容仍可閱讀。',
+    en: 'WebGL is currently unavailable, so the 3D view cannot be shown. Make sure "Use graphics acceleration" is on, then fully quit the browser (Mac: ⌘Q) and reopen it. If it still fails, open chrome://gpu to check the WebGL status. The text panels still work.',
+  },
+  controls: {
+    zh: '左鍵拖曳平移 · 右鍵旋轉 · 滾輪縮放 · WASD 移動 · 空白鍵播放',
+    en: 'Left-drag pan · Right-drag rotate · Wheel zoom · WASD move · Space play',
+  },
+} satisfies Record<string, L10n>
+
+export type UiKey = keyof typeof ui
+
+export function useT() {
+  const lang = useViewer((s) => s.lang)
+  return {
+    lang,
+    t: (k: UiKey) => ui[k][lang],
+    l: (s: L10n | undefined) => (s ? s[lang] : ''),
+  }
+}
+
+export const tr = (s: L10n, lang: Lang) => s[lang]
