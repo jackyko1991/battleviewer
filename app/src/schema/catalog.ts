@@ -13,6 +13,8 @@ export const BannerSpec = z.object({
   // pole top: Song 武經總要 banners carry a spear-like 鎞首 over a feather tuft (纛頭) on a lacquered pole (漆竿)
   finial: z.enum(['none', 'spear-tuft']).default('none'),
   pole: z.string().optional(),
+  /** Script of the banner character, matched to the period: 漢隸 clerical (Han–Jin), Song-print 仿宋, or modern 楷 fallback. */
+  script: z.enum(['li', 'fangsong', 'kai']).default('kai'),
 })
 export type BannerSpec = z.infer<typeof BannerSpec>
 

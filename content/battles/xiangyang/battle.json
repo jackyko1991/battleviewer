@@ -7,7 +7,7 @@
     "location": { "zh": "漢水中游，今湖北襄陽", "en": "Middle Han River, modern Xiangyang, Hubei" },
     "era": "song-yuan",
     "modes": ["history", "story"],
-    "mapSize": [240, 240]
+    "mapSize": [240, 240], "bannerScript": "fangsong"
   },
   "background": [
     {
@@ -41,7 +41,7 @@
   ],
   "factions": [
     { "id": "song", "name": { "zh": "南宋", "en": "Southern Song" }, "color": "#c0392b" },
-    { "id": "mongol", "name": { "zh": "蒙古／元", "en": "Mongol / Yuan" }, "color": "#2e6db4" }
+    { "id": "mongol", "name": { "zh": "蒙古／元", "en": "Mongol / Yuan" }, "color": "#2e6db4", "standard": "tug" }
   ],
   "people": [
     { "id": "lu-wenhuan", "mode": "history", "name": { "zh": "呂文煥", "en": "Lü Wenhuan" }, "role": { "zh": "南宋襄陽守將", "en": "Song commander of Xiangyang" }, "bio": { "zh": "守城近六年，樊城失陷後於1273年開城投降，其後隨元軍南下。", "en": "Held the city for almost six years; surrendered in 1273 after Fancheng fell, then served with the Yuan advance south." } },
@@ -57,7 +57,7 @@
     { "id": "song-xy", "faction": "song", "type": "garrison", "name": { "zh": "襄陽守軍", "en": "Xiangyang garrison" }, "commander": { "zh": "呂文煥", "en": "Lü Wenhuan" }, "strength": { "min": 10000, "max": 30000, "confidence": "inferred", "note": { "zh": "守軍人數史料缺乏可靠記載，此為待考估計。", "en": "No reliable figure in the sources; estimate to be checked in research." } } },
     { "id": "song-fc", "faction": "song", "type": "garrison", "name": { "zh": "樊城守軍", "en": "Fancheng garrison" }, "commander": { "zh": "范天順、牛富", "en": "Fan Tianshun & Niu Fu" }, "strength": { "min": 5000, "max": 15000, "confidence": "inferred" } },
     { "id": "mongol-main", "faction": "mongol", "type": "infantry", "name": { "zh": "蒙古圍城主力", "en": "Mongol siege army" }, "commander": { "zh": "阿朮", "en": "Aju" }, "strength": { "min": 50000, "max": 100000, "confidence": "inferred" } },
-    { "id": "mongol-navy", "faction": "mongol", "type": "ship", "name": { "zh": "蒙古水師", "en": "Mongol river fleet" }, "commander": { "zh": "劉整", "en": "Liu Zheng" }, "strength": { "min": 30000, "max": 70000, "confidence": "inferred", "note": { "zh": "元史記劉整大練水軍，人數各說不一。", "en": "The Yuanshi credits Liu Zheng with training a large navy; figures vary." } } },
+    { "id": "mongol-navy", "faction": "mongol", "type": "ship", "name": { "zh": "蒙古水師", "en": "Mongol river fleet" }, "commander": { "zh": "劉整", "en": "Liu Zheng" }, "standard": "char", "strength": { "min": 30000, "max": 70000, "confidence": "inferred", "note": { "zh": "元史記劉整大練水軍，人數各說不一。", "en": "The Yuanshi credits Liu Zheng with training a large navy; figures vary." } } },
     { "id": "song-relief", "faction": "song", "type": "ship", "name": { "zh": "南宋援軍船隊", "en": "Song relief fleets" }, "commander": { "zh": "夏貴、范文虎", "en": "Xia Gui, Fan Wenhu" }, "strength": { "min": 30000, "max": 100000, "confidence": "inferred" } },
     { "id": "zhang-relief", "faction": "song", "type": "ship", "name": { "zh": "張順、張貴死士", "en": "Zhang brothers' volunteers" }, "commander": { "zh": "張順、張貴", "en": "Zhang Shun & Zhang Gui" }, "strength": { "min": 3000, "max": 3000, "confidence": "sourced" } },
     { "id": "huihui-pao", "faction": "mongol", "type": "siege", "name": { "zh": "回回砲陣地", "en": "Counterweight trebuchet battery" }, "commander": { "zh": "亦思馬因", "en": "Ismāʿīl" }, "strength": { "min": 2000, "max": 4000, "confidence": "inferred" } }
@@ -68,8 +68,8 @@
     { "id": "mongke-guard", "faction": "mongol", "type": "hero", "name": { "zh": "蒙哥與親衛", "en": "Möngke and his guard" }, "strength": { "min": 1, "max": 1, "confidence": "fiction" } }
   ],
   "structures": [
-    { "id": "xiangyang", "kind": "city", "faction": "song", "name": { "zh": "襄陽城", "en": "Xiangyang" }, "pos": [0, 14], "size": [22, 16] },
-    { "id": "fancheng", "kind": "city", "faction": "song", "name": { "zh": "樊城", "en": "Fancheng" }, "pos": [-2, -14], "size": [16, 12] },
+    { "id": "xiangyang", "kind": "city", "faction": "song", "name": { "zh": "襄陽城", "en": "Xiangyang" }, "pos": [0, 14], "size": [22, 16], "outline": [[-11, -6.5], [2, -7.5], [9.5, -6.5], [11, 1.5], [9, 8], [-7.5, 8], [-11, 3.5]] },
+    { "id": "fancheng", "kind": "city", "faction": "song", "name": { "zh": "樊城", "en": "Fancheng" }, "pos": [-2, -13], "size": [12, 9] },
     { "id": "bridge", "kind": "bridge", "faction": "song", "name": { "zh": "襄樊浮橋", "en": "Floating bridge" }, "pos": [0, 0], "size": [3, 13] },
     { "id": "bai-fort", "kind": "fort", "faction": "mongol", "name": { "zh": "白河口堡", "en": "Baihekou fort" }, "pos": [36, -14], "size": [7, 7] },
     { "id": "lumen-fort", "kind": "fort", "faction": "mongol", "name": { "zh": "鹿門堡", "en": "Lumen fort" }, "pos": [62, 22], "size": [7, 7] }

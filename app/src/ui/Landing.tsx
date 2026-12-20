@@ -26,22 +26,14 @@ function WarArt({ war }: { war: War }) {
 /* Home: era-neutral atlas — globe, selected war card, horizontal time */
 /* ------------------------------------------------------------------ */
 
-/** `#/` shows the map; `#/war/<id>` shows the same page with that war's detail modal open. */
-export function Landing({ openWarId }: { openWarId?: string }) {
+/** `#/` shows the map and the selected war's card; the card opens the war's strategic view. */
+export function Landing() {
   const { t } = useT()
   const firstPlayable = wars.find((w) => w.campaigns.some((c) => c.battle)) ?? wars[0]
-  const [selected, setSelected] = useState<War>(() => (openWarId && warById.get(openWarId)) || firstPlayable)
-  const [focus, setFocus] = useState<'about' | 'campaigns'>('about')
-  const modalWar = openWarId ? warById.get(openWarId) : undefined
-
-  useEffect(() => {
-    if (modalWar) setSelected(modalWar)
-  }, [modalWar])
-
-  const openModal = (w: War, f: 'about' | 'campaigns') => {
-    setFocus(f)
-    location.hash = href({ kind: 'war', id: w.id })
-  }
+  // coming back from a war's page keeps that war selected
+  const [selected, setSelected] = useState<War>(() => warById.get(sessionStorage.getItem('bv:war') ?? '') ?? firstPlayable)
+  useEffect(() => sessionStorage.setItem('bv:war', selected.id), [selected])
+  const openWar = (w: War) => (location.hash = href({ kind: 'war', id: w.id }))
 
   return (
     <div className="home" style={themeVars('atlas')}>
@@ -62,14 +54,13 @@ export function Landing({ openWarId }: { openWarId?: string }) {
         <LangToggle />
       </div>
 
-      <WarCard war={selected} onOpen={(f) => openModal(selected, f)} />
+      <WarCard war={selected} onOpen={() => openWar(selected)} />
       <HorizontalTimeline selected={selected} onSelect={setSelected} />
-      {modalWar && <WarModal war={modalWar} focus={focus} onClose={() => (location.hash = href({ kind: 'home' }))} />}
     </div>
   )
 }
 
-function WarCard({ war, onOpen }: { war: War; onOpen: (f: 'about' | 'campaigns') => void }) {
+function WarCard({ war, onOpen }: { war: War; onOpen: () => void }) {
   const { t, l } = useT()
   const r3d = useFlag3d()
   const area = areaOf(war)
@@ -91,18 +82,17 @@ function WarCard({ war, onOpen }: { war: War; onOpen: (f: 'about' | 'campaigns')
           {war.sides.map((s) => (
             <li key={s.id} title={l(s.note)}>
               <FlagChip banner={s.banner} r3d={r3d} />
-              <span>{l(s.name)}</span>
-              <span className={`badge conf-${s.confidence}`}>{t(s.confidence)}</span>
+              <span className="side-text">
+                <span>{l(s.name)}</span>
+                <span className={`badge conf-${s.confidence}`}>{t(s.confidence)}</span>
+              </span>
             </li>
           ))}
         </ul>
         <div className="home-card-actions">
-          <button className="btn-primary" onClick={() => onOpen('campaigns')}>
-            {t('campaigns')}
-            <span className="count">{war.campaigns.length}</span>
-          </button>
-          <button className="btn-secondary" onClick={() => onOpen('about')}>
-            {t('aboutWar')}
+          <button className="btn-primary btn-wide" onClick={onOpen}>
+            {t('understandWar')}
+            <span aria-hidden className="btn-arrow">→</span>
           </button>
         </div>
       </div>
@@ -323,78 +313,3 @@ function ArtCredit({ war }: { war: War }) {
 }
 const lang2 = (l: (x: { zh: string; en: string }) => string) => l({ zh: '水墨示意圖（程式生成）', en: 'Procedural ink-wash illustration' })
 
-/* ------------------------------------------------------------------ */
-/* War detail modal: themed to its era                                 */
-/* ------------------------------------------------------------------ */
-
-function WarModal({ war, focus, onClose }: { war: War; focus: 'about' | 'campaigns'; onClose: () => void }) {
-  const { t, l } = useT()
-  const campaignsRef = useRef<HTMLElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    closeRef.current?.focus()
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  useEffect(() => {
-    if (focus === 'campaigns') campaignsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [focus, war])
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className={`modal war-detail theme-${war.theme}`}
-        style={themeVars(war.theme)}
-        role="dialog"
-        aria-modal="true"
-        aria-label={l(war.title)}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="war-hero">
-          <div className="war-hero-art">
-            <WarArt war={war} />
-          </div>
-          <div className="war-hero-veil" />
-          <div className="modal-tools">
-            <LangToggle />
-            <button ref={closeRef} className="modal-close" onClick={onClose} aria-label={t('close')} title={t('close')}>
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-          <div className="hero-text">
-            <span className="war-period">{l(war.period)}</span>
-            <h1>{l(war.title)}</h1>
-            <p>{l(war.summary)}</p>
-          </div>
-        </header>
-        <section className={`paper${focus === 'campaigns' ? ' focus' : ''}`} ref={campaignsRef}>
-          <h2 className="brush-heading">{t('campaigns')}</h2>
-          <ol className="campaign-scroll">
-            {war.campaigns.map((c) => (
-              <li key={c.id} className={c.battle ? 'ready' : 'soon'}>
-                <span className="campaign-date">{l(c.date)}</span>
-                <span className="campaign-dot" />
-                <div className="campaign-card">
-                  <h3>{l(c.title)}</h3>
-                  <p>{l(c.teaser)}</p>
-                  {c.battle ? (
-                    <a className="btn-seal" href={href({ kind: 'battle', id: c.battle })}>
-                      {t('enter')} →
-                    </a>
-                  ) : (
-                    <span className="soon-tag">{t('comingSoon')}</span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </div>
-    </div>
-  )
-}

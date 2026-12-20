@@ -1,18 +1,15 @@
-import { geoArea, geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo'
+import { geoPath } from 'd3-geo'
 import { select } from 'd3-selection'
 import 'd3-transition'
 import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom'
-import type { FeatureCollection, Geometry } from 'geojson'
-import { feature } from 'topojson-client'
-import type { GeometryObject, Topology } from 'topojson-specification'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { areas } from '../content'
-import relief from '../data/relief.json'
 import { useT } from '../i18n'
 import type { Side, War } from '../schema/catalog'
 import { bannerDataUrl, ensureBannerFont } from './banner'
 import type * as FlagRender from './flagRender'
 import { useFlag3d } from './useFlag3d'
+import { AtlasLayers, atlasProjection, useAtlasData } from './atlas'
 
 /**
  * Era-neutral home map in the style of an antique printed atlas (SVG, no WebGL):
@@ -26,8 +23,6 @@ const OLD_WORLD: [number, number][] = [
 ]
 const areaColor = (w: War) => areas.find((a) => a.id === w.area)?.color ?? '#7a1f12'
 
-type Land = FeatureCollection<Geometry>
-type Rivers = FeatureCollection<Geometry, { rank: number; en: string; zh: string }>
 
 /** Hand-lettered water names, as on a printed atlas: [lon, lat], size. */
 const SEAS: { zh: string; en: string; at: [number, number]; big?: boolean }[] = [
@@ -50,16 +45,10 @@ export default function HistoricalMap({ wars, selected, onSelect }: { wars: War[
   const zoomer = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null)
   const [size, setSize] = useState({ w: 800, h: 500 })
   const [k, setK] = useState(1)
-  const [land, setLand] = useState<Land | null>(null)
-  const [rivers, setRivers] = useState<Rivers | null>(null)
+  const { land, rivers } = useAtlasData()
   const [fontOk, setFontOk] = useState(false)
 
   useEffect(() => {
-    import('world-atlas/land-50m.json').then((m) => {
-      const topo = m.default as unknown as Topology<{ land: GeometryObject }>
-      setLand(feature(topo, topo.objects.land) as unknown as Land)
-    })
-    import('../data/rivers.json').then((m) => setRivers(m.default as unknown as Rivers))
     ensureBannerFont().then(() => setFontOk(true))
   }, [])
 
@@ -73,9 +62,7 @@ export default function HistoricalMap({ wars, selected, onSelect }: { wars: War[
   // the rest of the globe is still reachable by panning.
   const projection = useMemo(
     () =>
-      geoNaturalEarth1()
-        .rotate([-62, 0])
-        .fitExtent(
+      atlasProjection().fitExtent(
           [
             [30, 30],
             [size.w - 30, size.h - 30],
@@ -85,37 +72,6 @@ export default function HistoricalMap({ wars, selected, onSelect }: { wars: War[
     [size],
   )
   const path = useMemo(() => geoPath(projection), [projection])
-  const sphere = useMemo(() => path({ type: 'Sphere' }) ?? '', [path])
-  const graticule = useMemo(() => path(geoGraticule10()) ?? '', [path])
-  const landD = useMemo(() => (land ? (path(land) ?? '') : ''), [land, path])
-  // water-lining ripples only around sizeable coasts: around specks of islands they read as noise
-  const rippleD = useMemo(() => {
-    if (!land) return ''
-    const big = land.features.flatMap((f) =>
-      f.geometry.type === 'MultiPolygon'
-        ? f.geometry.coordinates.filter((c) => geoArea({ type: 'Polygon', coordinates: c }) > 0.0004)
-        : f.geometry.type === 'Polygon'
-          ? [f.geometry.coordinates]
-          : [],
-    )
-    return path({ type: 'MultiPolygon', coordinates: big }) ?? ''
-  }, [land, path])
-  // terrain: Natural Earth shaded relief, pre-projected (tools/map/build_basemap.py) into the same
-  // Natural Earth I / 62°E projection, so it is placed with the projection's scale and translate
-  const reliefBox = useMemo(() => {
-    const s = projection.scale()
-    const [tx, ty] = projection.translate()
-    return { x: tx + s * relief.x0, y: ty - s * relief.y1, w: s * (relief.x1 - relief.x0), h: s * (relief.y1 - relief.y0) }
-  }, [projection])
-  const riverPaths = useMemo(
-    () =>
-      (rivers?.features ?? []).map((f, i) => ({
-        key: i,
-        rank: f.properties.rank,
-        d: path(f) ?? '',
-      })),
-    [rivers, path],
-  )
   const bounds = useMemo(() => path.bounds({ type: 'Sphere' }), [path])
 
   // pan / zoom
@@ -179,9 +135,6 @@ export default function HistoricalMap({ wars, selected, onSelect }: { wars: War[
             <stop offset="60%" stopColor="#8a6a3a" stopOpacity="0" />
             <stop offset="100%" stopColor="#8a6a3a" stopOpacity="0.28" />
           </radialGradient>
-          <clipPath id="land-clip">
-            <path d={landD} />
-          </clipPath>
           <filter id="ground-shadow" x="-50%" y="-200%" width="200%" height="500%">
             <feGaussianBlur stdDeviation="3" />
           </filter>
@@ -193,31 +146,7 @@ export default function HistoricalMap({ wars, selected, onSelect }: { wars: War[
         </defs>
 
         <g ref={layer}>
-          <path d={sphere} fill="#a9c2cc" />
-          <path d={graticule} fill="none" stroke="#5d4a30" strokeOpacity={0.16} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
-          {/* water lining: ripples drawn as wide translucent strokes under the land */}
-          {[18, 12, 7].map((w, i) => (
-            <path key={w} d={rippleD} fill="none" stroke="#3f5f72" strokeOpacity={0.07 + i * 0.05} strokeWidth={w} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-          ))}
-          <path d={landD} fill="#efe1bd" />
-          <image
-            href={`${import.meta.env.BASE_URL}map/relief.webp`}
-            x={reliefBox.x}
-            y={reliefBox.y}
-            width={reliefBox.w}
-            height={reliefBox.h}
-            preserveAspectRatio="none"
-            clipPath="url(#land-clip)"
-            opacity={0.9}
-          />
-          <g fill="none" stroke="#4d7488" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
-            {riverPaths
-              .filter((r) => r.rank <= (k < 2 ? 5 : k < 5 ? 7 : 10))
-              .map((r) => (
-                <path key={r.key} d={r.d} strokeWidth={r.rank <= 2 ? 1.5 : r.rank <= 4 ? 1.05 : 0.7} strokeOpacity={0.85} vectorEffect="non-scaling-stroke" />
-              ))}
-          </g>
-          <path d={landD} fill="none" stroke="#6a5538" strokeWidth={0.85} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          <AtlasLayers projection={projection} land={land} rivers={rivers} k={k} />
           {areas.map((a) => {
             const p = projection([a.labelAt[1], a.labelAt[0]])
             return p ? (
@@ -359,7 +288,7 @@ function Cartouche({ text, y }: { text: string; y: number }) {
   )
 }
 
-function Compass({ x, y, r3d }: { x: number; y: number; r3d: typeof FlagRender | null }) {
+export function Compass({ x, y, r3d }: { x: number; y: number; r3d: typeof FlagRender | null }) {
   const url = r3d?.renderCompass()
   return (
     <g transform={`translate(${x},${y})`} className="hmap-compass" pointerEvents="none">

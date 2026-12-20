@@ -7,9 +7,15 @@
         "en": "East Asia"
       },
       "color": "#b23a26",
-      "center": [33, 112],
+      "center": [
+        33,
+        112
+      ],
       "radius": 16,
-      "labelAt": [25, 106]
+      "labelAt": [
+        25,
+        106
+      ]
     },
     {
       "id": "europe-west-asia",
@@ -18,9 +24,15 @@
         "en": "Europe & West Asia"
       },
       "color": "#835607",
-      "center": [40, 22],
+      "center": [
+        40,
+        22
+      ],
       "radius": 20,
-      "labelAt": [42, 24]
+      "labelAt": [
+        42,
+        24
+      ]
     }
   ],
   "wars": [
@@ -41,7 +53,10 @@
         "en": "China"
       },
       "area": "east-asia",
-      "location": [29.87, 113.62],
+      "location": [
+        29.87,
+        113.62
+      ],
       "sides": [
         {
           "id": "cao",
@@ -54,7 +69,8 @@
             "color": "#2f3e66",
             "fg": "#f1e6c8",
             "emblem": "char",
-            "char": "曹"
+            "char": "曹",
+            "script": "li"
           },
           "confidence": "legend",
           "note": {
@@ -73,7 +89,8 @@
             "color": "#8a1c1c",
             "fg": "#f1e6c8",
             "emblem": "char",
-            "char": "孫"
+            "char": "孫",
+            "script": "li"
           },
           "confidence": "legend",
           "note": {
@@ -92,7 +109,8 @@
             "color": "#2e6b3a",
             "fg": "#f1e6c8",
             "emblem": "char",
-            "char": "劉"
+            "char": "劉",
+            "script": "li"
           },
           "confidence": "legend",
           "note": {
@@ -144,7 +162,10 @@
         "en": "China"
       },
       "area": "east-asia",
-      "location": [32.58, 116.79],
+      "location": [
+        32.58,
+        116.79
+      ],
       "sides": [
         {
           "id": "jin",
@@ -157,7 +178,8 @@
             "color": "#ece8dc",
             "fg": "#2b2520",
             "emblem": "char",
-            "char": "晉"
+            "char": "晉",
+            "script": "li"
           },
           "confidence": "inferred",
           "note": {
@@ -176,7 +198,8 @@
             "color": "#3d4a2a",
             "fg": "#efe3c0",
             "emblem": "char",
-            "char": "秦"
+            "char": "秦",
+            "script": "li"
           },
           "confidence": "inferred",
           "note": {
@@ -228,7 +251,10 @@
         "en": "The Levant"
       },
       "area": "europe-west-asia",
-      "location": [32.8, 35.45],
+      "location": [
+        32.8,
+        35.45
+      ],
       "sides": [
         {
           "id": "jerusalem",
@@ -310,7 +336,10 @@
         "en": "China"
       },
       "area": "east-asia",
-      "location": [32.01, 112.12],
+      "location": [
+        32.01,
+        112.12
+      ],
       "sides": [
         {
           "id": "song",
@@ -326,7 +355,8 @@
             "char": "宋",
             "tails": 3,
             "finial": "spear-tuft",
-            "pole": "#6e2419"
+            "pole": "#6e2419",
+            "script": "fangsong"
           },
           "confidence": "inferred",
           "note": {

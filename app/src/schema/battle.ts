@@ -38,6 +38,8 @@ const Unit = z.object({
   name: L10n,
   commander: L10n.optional(),
   strength: Strength,
+  /** The unit's standard on the map: a character banner (旗) or a horsetail tug. Default: the faction's. */
+  standard: z.enum(['char', 'tug']).optional(),
 })
 
 const UnitSnapshot = z.object({
@@ -87,9 +89,17 @@ const Structure = z.object({
   pos: Vec2,
   size: Vec2, // footprint (w, d) in map units — also used to flatten terrain
   rotation: z.number().default(0),
+  /** Optional wall outline (local coords, clockwise from the NW corner); within `size`. Default: the rectangle. */
+  outline: z.array(Vec2).min(3).optional(),
 })
 
-const Faction = z.object({ id: z.string(), name: L10n, color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })
+const Faction = z.object({
+  id: z.string(),
+  name: L10n,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  /** Default unit standard for this faction (Mongols: tug; Chinese armies: character banners). */
+  standard: z.enum(['char', 'tug']).default('char'),
+})
 
 const Person = z.object({
   id: z.string(),
@@ -109,6 +119,8 @@ export const Battle = z.object({
     era: z.string(),
     modes: z.array(Mode.exclude(['both'])).min(1),
     mapSize: Vec2,
+    /** Script of the characters on unit banners, matched to the period (see BannerSpec.script). */
+    bannerScript: z.enum(['li', 'fangsong', 'kai']).default('kai'),
   }),
   background: z.array(z.object({ heading: L10n, body: L10n })),
   factions: z.array(Faction).min(1),

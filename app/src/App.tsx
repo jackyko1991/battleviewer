@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { useRoute } from './state/route'
 import { useViewer } from './state/store'
 import { Landing } from './ui/Landing'
+import { StrategicView } from './ui/StrategicView'
 
 // three.js + the scene only load when a battle is opened
 const BattleView = lazy(() => import('./ui/BattleView').then((m) => ({ default: m.BattleView })))
@@ -19,5 +20,6 @@ export default function App() {
         <BattleView id={route.id} params={route.params} />
       </Suspense>
     )
-  return <Landing openWarId={route.kind === 'war' ? route.id : undefined} />
+  if (route.kind === 'war') return <StrategicView warId={route.id} />
+  return <Landing />
 }

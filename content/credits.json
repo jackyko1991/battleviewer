@@ -97,6 +97,90 @@
       "source": "https://polyhaven.com/a/belfast_sunset_puresky",
       "license": "CC0",
       "changes": "1K HDR used as sky lighting for reflections"
+    },
+    {
+      "file": "app/public/maps/historical/herrmann-1141.jpg",
+      "title": {
+        "zh": "1141年的中國（宋金對峙）",
+        "en": "China in 1141 (Song and Jin)"
+      },
+      "holder": {
+        "zh": "Albert Herrmann（1935）；Wikimedia Commons",
+        "en": "Albert Herrmann (1935); Wikimedia Commons"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:China_1141_A.D..jpg",
+      "license": "Public domain",
+      "changes": "Resized to max 2800 px, recompressed"
+    },
+    {
+      "file": "app/public/maps/historical/herrmann-song-liao-jin.jpg",
+      "title": {
+        "zh": "宋、遼、金（960–1280）",
+        "en": "The Sung, Liao and Chin dynasties, 960–1280"
+      },
+      "holder": {
+        "zh": "Albert Herrmann（1935）；Wikimedia Commons",
+        "en": "Albert Herrmann (1935); Wikimedia Commons"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:The_Sung_Liao_and_Chin_Dynasties_960-1280_AD.jpg",
+      "license": "Public domain",
+      "changes": "Resized to max 2800 px, recompressed"
+    },
+    {
+      "file": "app/public/maps/historical/herrmann-yuan.jpg",
+      "title": {
+        "zh": "元朝（1280–1368）",
+        "en": "The Yuan (Mongol) dynasty, 1280–1368"
+      },
+      "holder": {
+        "zh": "Albert Herrmann（1935）；Wikimedia Commons",
+        "en": "Albert Herrmann (1935); Wikimedia Commons"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:The_Yuan_(Mongol)_Dynasty_1280-1368_AD.jpg",
+      "license": "Public domain",
+      "changes": "Resized to max 2800 px, recompressed"
+    },
+    {
+      "file": "app/src/data/banner-glyphs.json",
+      "title": {
+        "zh": "旗號字形：教育部標準隸書（漢隸）",
+        "en": "Banner glyphs: MOE standard clerical script (Han li)"
+      },
+      "holder": {
+        "zh": "中華民國教育部",
+        "en": "Ministry of Education, R.O.C. (Taiwan)"
+      },
+      "source": "https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/MoeLI-3.0.zip",
+      "license": "CC BY-ND 3.0 TW",
+      "changes": "Unmodified outlines of the banner characters extracted (no font file distributed)"
+    },
+    {
+      "file": "app/src/data/banner-glyphs.json#fangsong",
+      "title": {
+        "zh": "旗號字形：朱雀仿宋（宋版刻本風）",
+        "en": "Banner glyphs: Zhuque Fangsong (Song woodblock style)"
+      },
+      "holder": {
+        "zh": "TrionesType",
+        "en": "TrionesType"
+      },
+      "source": "https://github.com/TrionesType/zhuque",
+      "license": "SIL OFL 1.1",
+      "changes": "Outlines of the banner characters extracted; drawn with a slight stroke for banner weight"
+    },
+    {
+      "file": "app/public/map/theatre/song-yuan.webp",
+      "title": {
+        "zh": "宋元戰爭戰略圖地形暈渲（據地形瓦片）",
+        "en": "Song–Yuan strategic map shaded relief (from Terrain Tiles)"
+      },
+      "holder": {
+        "zh": "AWS Open Data Terrain Tiles（SRTM、GMTED、ETOPO1 等）",
+        "en": "AWS Open Data Terrain Tiles (SRTM, GMTED, ETOPO1 and others)"
+      },
+      "source": "https://registry.opendata.aws/terrain-tiles/",
+      "license": "Open data, attribution required (see source)",
+      "changes": "Zoom-8 Terrarium tiles mosaicked, reprojected to Natural Earth I, hillshaded and tinted by altitude (tools/map/build_theatre_relief.py)"
     }
   ]
 }

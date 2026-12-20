@@ -2,10 +2,11 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { blocksFor, formationSlots, garrisonSlots, hash, MAX_BLOCKS_PER_UNIT, siegeRing } from '../engine/formation'
 import { useViewer } from '../state/store'
-import { nearestOnPolyline, type HeightFn } from '../engine/terrain'
+import { CITY_WALL_H } from './World'
+import { drawChar } from '../ui/banner'
+import { nearestOnPolyline, type HeightFn, riverPath } from '../engine/terrain'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 
@@ -22,6 +23,7 @@ type State = Phase['units'][number]['state']
 export function Units({ battle, height, phase }: { battle: Battle; height: HeightFn; phase: Phase }) {
   const all = useMemo(() => [...battle.units, ...battle.storyOnlyUnits], [battle])
   const factionColor = useMemo(() => new Map(battle.factions.map((f) => [f.id, f.color])), [battle])
+  const factionStandard = useMemo(() => new Map(battle.factions.map((f) => [f.id, f.standard])), [battle])
 
   // block layout: unit i owns blocks [start[i], start[i] + count[i])
   const layout = useMemo(() => {
@@ -36,13 +38,15 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     }
     const blockUnit = new Int16Array(Math.max(1, total))
     const ship = new Uint8Array(Math.max(1, total))
+    const siege = new Uint8Array(Math.max(1, total))
     all.forEach((u, ui) => {
       for (let k = 0; k < count[ui]; k++) {
         blockUnit[start[ui] + k] = ui
         ship[start[ui] + k] = u.type === 'ship' ? 1 : 0
+        siege[start[ui] + k] = u.type === 'siege' ? 1 : 0
       }
     })
-    return { start, count, total, blockUnit, ship }
+    return { start, count, total, blockUnit, ship, siege }
   }, [all])
 
   const sim = useMemo(() => {
@@ -58,12 +62,17 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       unitKind: new Uint8Array(all.length), // footprint: 0 none, 1 rectangle, 2 ring
       unitYaw: new Float32Array(all.length),
       unitMoving: new Uint8Array(all.length),
+      // soldiers: FIG figures per block, local (x, z, yaw jitter, scale); 0 scale = hidden
+      figLocal: new Float32Array(n * FIG * 4),
+      onWall: new Uint8Array(n), // garrison block standing on a wall walk
+      last: new Float32Array(n * 5).fill(NaN), // pose the figures were last laid out for
       first: true,
     }
   }, [layout, all.length])
 
-  const tokens = useRef<THREE.InstancedMesh>(null!)
-  const shields = useRef<THREE.InstancedMesh>(null!)
+  const troops = useRef<THREE.InstancedMesh>(null!) // faction-coloured parts (tunic, shield)
+  const gear = useRef<THREE.InstancedMesh>(null!) // fixed-colour parts (head, helmet, legs, spear)
+  const engines = useRef<THREE.InstancedMesh>(null!) // counterweight trebuchets
   const hulls = useRef<THREE.InstancedMesh>(null!)
   const sails = useRef<THREE.InstancedMesh>(null!)
 
@@ -123,17 +132,33 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           let tz = s.pos[1] - lx * si + lz * c
           // ships stay afloat: a slot on the bank is pulled into the channel
           if (u.type === 'ship' && height(tx, tz) > battle.terrain.waterLevel + 0.05) {
-            const [rx, rz] = nearestOnPolyline(tx, tz, battle.terrain.river)
+            const [rx, rz] = nearestOnPolyline(tx, tz, riverPath(battle))
             const d = Math.hypot(tx - rx, tz - rz) || 1
             const keep = Math.min(d, battle.terrain.riverWidth / 2 - 1.2)
             tx = rx + ((tx - rx) / d) * keep
             tz = rz + ((tz - rz) / d) * keep
           }
+          // garrisons man the wall walk: snap the block onto the nearest wall, facing out
+          let wallYaw: number | null = null
+          if (walls && u.type !== 'ship') {
+            const hit = nearestWall(tx, tz, standing)
+            if (hit) {
+              tx = hit.x
+              tz = hit.z
+              wallYaw = Math.atan2(-hit.nx, -hit.nz)
+            }
+          }
+          sim.onWall[b] = wallYaw === null ? 0 : 1
+          // land troops never stand on the river: a ring slot that falls in the water stays empty
+          const wet = u.type !== 'ship' && wallYaw === null && height(tx, tz) < battle.terrain.waterLevel + 0.05
+          layoutFigures(sim.figLocal, b, u.type === 'ship' || wet ? 'none' : u.type === 'siege' ? 'crew' : wallYaw !== null ? 'wall' : 'block')
           sim.tgt[b * 4] = tx
           sim.tgt[b * 4 + 1] = tz
           // garrisons face outward from the centre; besiegers face inward, towards the walls
           sim.tgt[b * 4 + 2] =
-            formation === 'garrison'
+            wallYaw !== null
+              ? wallYaw
+              : formation === 'garrison'
               ? Math.atan2(-lx, -lz) + Math.PI
               : formation === 'siege-ring'
                 ? Math.atan2(-lx, -lz)
@@ -144,12 +169,12 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         }
         sim.tSink[b] = s?.state === 'destroyed' ? 1 : 0
         stateColor(factionColor.get(u.faction) ?? '#888888', s?.state, col)
-        tokens.current.setColorAt(b, col)
         hulls.current.setColorAt(b, col)
-        shields.current.setColorAt(b, col.offsetHSL(0, -0.05, 0.12))
+        for (let f = 0; f < FIG; f++) troops.current.setColorAt(b * FIG + f, col)
+        sim.last[b * 5] = NaN // re-lay its figures
       }
     })
-    for (const r of [tokens, shields, hulls]) if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true
+    for (const r of [troops, hulls]) if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true
     if (sim.first) {
       sim.cur.set(sim.tgt)
       sim.unitCur.set(sim.unitTgt)
@@ -159,16 +184,48 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
   }, [phase, all, layout, sim, factionColor, battle.structures, battle.terrain, height])
 
   const m = useMemo(() => new THREE.Matrix4(), [])
-  const local = useMemo(() => new THREE.Matrix4().makeTranslation(0, 0.55, -0.3), [])
   const q = useMemo(() => new THREE.Quaternion(), [])
   const p = useMemo(() => new THREE.Vector3(), [])
   const sc = useMemo(() => new THREE.Vector3(), [])
   const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
   const zero = useMemo(() => new THREE.Matrix4().makeScale(0, 0, 0), [])
 
+  /** Write the FIG figure matrices of block b (rotation about y, uniform scale) straight into both meshes. */
+  const placeFigures = (b: number, bx: number, bz: number, yaw: number, s: number, sink: number, wallTop: number) => {
+    const A = troops.current.instanceMatrix.array as Float32Array
+    const G = gear.current.instanceMatrix.array as Float32Array
+    const c = Math.cos(yaw)
+    const si = Math.sin(yaw)
+    for (let f = 0; f < FIG; f++) {
+      const j = (b * FIG + f) * 4
+      const o = (b * FIG + f) * 16
+      const fs = sim.figLocal[j + 3] * s
+      if (fs < 1e-4) {
+        A.fill(0, o, o + 16)
+        G.fill(0, o, o + 16)
+        continue
+      }
+      const lx = sim.figLocal[j]
+      const lz = sim.figLocal[j + 1]
+      const wx = bx + lx * c + lz * si
+      const wz = bz - lx * si + lz * c
+      const wy = (Number.isNaN(wallTop) ? Math.max(height(wx, wz), battle.terrain.waterLevel) : wallTop) - sink * 0.25
+      const a = yaw + sim.figLocal[j + 2]
+      const ca = Math.cos(a) * fs
+      const sa = Math.sin(a) * fs
+      const sy = fs * (1 - sink * 0.8)
+      A[o] = ca; A[o + 1] = 0; A[o + 2] = -sa; A[o + 3] = 0
+      A[o + 4] = 0; A[o + 5] = sy; A[o + 6] = 0; A[o + 7] = 0
+      A[o + 8] = sa; A[o + 9] = 0; A[o + 10] = ca; A[o + 11] = 0
+      A[o + 12] = wx; A[o + 13] = wy; A[o + 14] = wz; A[o + 15] = 1
+      for (let e = 0; e < 16; e++) G[o + e] = A[o + e]
+    }
+  }
+
   useFrame((_, dt) => {
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * 2.2)
     const { cur, tgt } = sim
+    let dirty = false
     for (let b = 0; b < layout.total; b++) {
       const i = b * 4
       cur[i] += (tgt[i] - cur[i]) * k
@@ -183,25 +240,47 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       const z = cur[i + 1]
       const isShip = layout.ship[b] === 1
       const ground = Math.max(height(x, z), battle.terrain.waterLevel)
-      const y = ground + (isShip ? 0.02 : 0.25) - sim.sink[b] * (isShip ? 0.6 : 0.35)
-      p.set(x, y, z)
-      q.setFromAxisAngle(up, cur[i + 2])
-      sc.set(s, s * (1 - sim.sink[b] * 0.5), s)
-      m.compose(p, q, sc)
+      const sink = sim.sink[b]
       if (isShip) {
+        p.set(x, ground + 0.02 - sink * 0.6, z)
+        q.setFromAxisAngle(up, cur[i + 2])
+        sc.set(s, s * (1 - sink * 0.5), s)
+        m.compose(p, q, sc)
         hulls.current.setMatrixAt(b, m)
         sails.current.setMatrixAt(b, m)
-        tokens.current.setMatrixAt(b, zero)
-        shields.current.setMatrixAt(b, zero)
+        engines.current.setMatrixAt(b, zero)
       } else {
-        tokens.current.setMatrixAt(b, m)
-        m.multiply(local)
-        shields.current.setMatrixAt(b, m)
         hulls.current.setMatrixAt(b, zero)
         sails.current.setMatrixAt(b, zero)
+        const siege = layout.siege[b] === 1
+        p.set(x, ground - sink * 0.3, z)
+        q.setFromAxisAngle(up, cur[i + 2])
+        sc.set(s * 0.9, s * 0.9 * (1 - sink * 0.6), s * 0.9)
+        m.compose(p, q, sc)
+        engines.current.setMatrixAt(b, siege ? m : zero)
+      }
+      // lay out this block's figures only when its pose has changed
+      const L = b * 5
+      if (
+        Math.abs(sim.last[L] - x) + Math.abs(sim.last[L + 1] - z) + Math.abs(sim.last[L + 2] - cur[i + 2]) > 0.002 ||
+        Math.abs(sim.last[L + 3] - s) > 0.002 ||
+        Math.abs(sim.last[L + 4] - sink) > 0.002 ||
+        Number.isNaN(sim.last[L])
+      ) {
+        sim.last[L] = x
+        sim.last[L + 1] = z
+        sim.last[L + 2] = cur[i + 2]
+        sim.last[L + 3] = s
+        sim.last[L + 4] = sink
+        placeFigures(b, x, z, cur[i + 2], s, sink, sim.onWall[b] === 1 ? ground + CITY_WALL_H : NaN)
+        dirty = true
       }
     }
-    for (const r of [tokens, shields, hulls, sails]) r.current.instanceMatrix.needsUpdate = true
+    for (const r of [hulls, sails, engines]) r.current.instanceMatrix.needsUpdate = true
+    if (dirty) {
+      troops.current.instanceMatrix.needsUpdate = true
+      gear.current.instanceMatrix.needsUpdate = true
+    }
     for (let u = 0; u < all.length; u++) {
       const i = u * 3
       sim.unitCur[i] += (sim.unitTgt[i] - sim.unitCur[i]) * k
@@ -210,8 +289,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     }
   })
 
-  const tokenGeom = useMemo(() => new RoundedBoxGeometry(1.7, 0.5, 1.1, 2, 0.12), [])
-  const shieldGeom = useMemo(() => shieldGeometry(), [])
+  const soldier = useMemo(() => soldierGeometry(), [])
+  const engineGeom = useMemo(() => trebuchetGeometry(), [])
   const hullGeom = useMemo(() => hullGeometry(), [])
   const sailGeom = useMemo(() => sailGeometry(), [])
   const n = Math.max(1, layout.total)
@@ -223,17 +302,25 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     e.stopPropagation()
     setHi(all[layout.blockUnit[e.instanceId]]?.id ?? null)
   }
+  const onMoveFig = (e: { instanceId?: number; stopPropagation: () => void }) => {
+    if (e.instanceId === undefined) return
+    e.stopPropagation()
+    setHi(all[layout.blockUnit[Math.floor(e.instanceId / FIG)]]?.id ?? null)
+  }
   const onOut = () => setHi(null)
 
   const snapById = useMemo(() => new Map(phase.units.map((s) => [s.unit, s])), [phase])
 
   return (
     <>
-      <instancedMesh ref={tokens} args={[tokenGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
-        <meshStandardMaterial roughness={0.8} />
+      <instancedMesh ref={troops} args={[soldier.body, undefined, n * FIG]} frustumCulled={false} castShadow onPointerMove={onMoveFig} onPointerOut={onOut}>
+        <meshStandardMaterial roughness={0.85} />
       </instancedMesh>
-      <instancedMesh ref={shields} args={[shieldGeom, undefined, n]} frustumCulled={false} castShadow>
-        <meshStandardMaterial roughness={0.6} />
+      <instancedMesh ref={gear} args={[soldier.gear, undefined, n * FIG]} frustumCulled={false} castShadow>
+        <meshStandardMaterial vertexColors roughness={0.7} metalness={0.15} />
+      </instancedMesh>
+      <instancedMesh ref={engines} args={[engineGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
+        <meshStandardMaterial vertexColors roughness={0.85} />
       </instancedMesh>
       <instancedMesh ref={hulls} args={[hullGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
         <meshStandardMaterial roughness={0.75} />
@@ -252,6 +339,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           waterLevel={battle.terrain.waterLevel}
           color={factionColor.get(u.faction) ?? '#888888'}
           state={snapById.get(u.id)?.state}
+          tug={(u.standard ?? factionStandard.get(u.faction)) === 'tug'}
+          script={battle.meta.bannerScript}
         />
       ))}
     </>
@@ -446,19 +535,6 @@ function stateColor(base: string, state: State | undefined, out: THREE.Color) {
   else if (state === 'surrendered') out.lerp(new THREE.Color('#f2efe6'), 0.7)
 }
 
-function shieldGeometry() {
-  const s = new THREE.Shape()
-  s.moveTo(-0.45, 0.4)
-  s.lineTo(0.45, 0.4)
-  s.lineTo(0.45, -0.05)
-  s.quadraticCurveTo(0.4, -0.35, 0, -0.5)
-  s.quadraticCurveTo(-0.4, -0.35, -0.45, -0.05)
-  s.closePath()
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.03, bevelSegments: 1 })
-  g.translate(0, 0.5, 0)
-  return g
-}
-
 /** Canvas text needs the web font loaded first, or the banner falls back to a system font. */
 let fontPromise: Promise<unknown> | null = null
 function useFontReady() {
@@ -471,7 +547,7 @@ function useFontReady() {
 }
 
 /** Banner texture: faction field, pale border, commander's character (or unit name) in the centre. */
-function bannerTexture(char: string, color: string, gold: boolean) {
+function bannerTexture(char: string, color: string, gold: boolean, script: string) {
   const c = document.createElement('canvas')
   c.width = 128
   c.height = 160
@@ -482,10 +558,7 @@ function bannerTexture(char: string, color: string, gold: boolean) {
   g.lineWidth = 10
   g.strokeRect(8, 8, 112, 144)
   g.fillStyle = gold ? '#f6dc8a' : '#fbf5e6'
-  g.font = '700 88px "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText(char, 64, 84)
+  drawChar(g, char, script, 64, 82, 92)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   return t
@@ -499,20 +572,24 @@ function Banner(props: {
   waterLevel: number
   color: string
   state: State | undefined
+  tug: boolean
+  script: string
 }) {
-  const { unit, index, sim, height, waterLevel, color, state } = props
+  const { unit, index, sim, height, waterLevel, color, state, tug, script } = props
   const { l, lang } = useT()
   const hero = unit.type === 'hero'
   const group = useRef<THREE.Group>(null!)
   const flag = useRef<THREE.Mesh>(null!)
+  const hair = useRef<THREE.Group>(null!)
   const label = useRef<HTMLDivElement>(null!)
+  const tugGeo = useMemo(() => (tug ? tugGeometry() : null), [tug])
   const char = (unit.commander?.zh ?? unit.name.zh).charAt(0)
   const flagColor = state === 'surrendered' ? '#eeeae0' : state === 'destroyed' ? '#4a4642' : color
   const fontReady = useFontReady()
   const hi = useViewer((st) => st.hiUnit === unit.id)
   const setHi = useViewer((st) => st.setHiUnit)
   const showLabel = hero || hi
-  const tex = useMemo(() => bannerTexture(char, flagColor, hero), [char, flagColor, hero, fontReady]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tex = useMemo(() => bannerTexture(char, flagColor, hero, script), [char, flagColor, hero, script, fontReady]) // eslint-disable-line react-hooks/exhaustive-deps
   const geo = useMemo(() => {
     const g = new THREE.PlaneGeometry(1.6, 2, 10, 4)
     g.translate(0.8, 0, 0)
@@ -536,6 +613,15 @@ function Banner(props: {
     group.current.scale.setScalar(Math.max(vis, 0.001))
     group.current.rotation.z = fallen ? 0.9 : 0
     if (label.current) label.current.style.opacity = showLabel ? String(Math.min(1, vis)) : '0'
+    if (tug) {
+      // horsetail strands sway from the ring
+      const t = clock.elapsedTime * (state === 'fighting' ? 3.2 : 1.6) + index
+      if (hair.current) {
+        hair.current.rotation.z = Math.sin(t) * 0.12
+        hair.current.rotation.x = Math.sin(t * 0.7 + 1) * 0.08
+      }
+      return
+    }
     // waving flag: displace vertices by distance from the pole
     const pos = flag.current.geometry.attributes.position as THREE.BufferAttribute
     const t = clock.elapsedTime * (state === 'fighting' ? 5 : 2.6) + index
@@ -552,9 +638,24 @@ function Banner(props: {
         <cylinderGeometry args={[0.07, 0.07, poleH, 6]} />
         <meshStandardMaterial color="#3a2c20" />
       </mesh>
-      <mesh ref={flag} geometry={geo} position={[0.07, poleH - 1.1, 0]} castShadow>
-        <meshStandardMaterial map={tex} side={THREE.DoubleSide} roughness={0.9} />
-      </mesh>
+      {tug && tugGeo ? (
+        <>
+          {/* trident finial and ring */}
+          <mesh geometry={tugGeo.head} position-y={poleH} castShadow>
+            <meshStandardMaterial color="#b89a56" metalness={0.7} roughness={0.35} />
+          </mesh>
+          {/* horsetail hair: white for the Mongol standard (cf. the white tug, 白纛) */}
+          <group ref={hair} position-y={poleH - 0.05}>
+            <mesh geometry={tugGeo.hair} castShadow>
+              <meshStandardMaterial color={state === 'destroyed' ? '#6b665e' : '#efe9da'} roughness={0.95} />
+            </mesh>
+          </group>
+        </>
+      ) : (
+        <mesh ref={flag} geometry={geo} position={[0.07, poleH - 1.1, 0]} castShadow>
+          <meshStandardMaterial map={tex} side={THREE.DoubleSide} roughness={0.9} />
+        </mesh>
+      )}
       {hero && (
         <mesh rotation-x={-Math.PI / 2} position-y={0.15}>
           <ringGeometry args={[1.2, 1.5, 32]} />
@@ -568,4 +669,178 @@ function Banner(props: {
       </Html>
     </group>
   )
+}
+
+/* ------------------------------------------------------------------ */
+/* Soldiers: each block of ~1,000 men is drawn as FIG figures          */
+/* ------------------------------------------------------------------ */
+
+/** Figures per block (the block stands for ~1,000 men; figures are ~20x life size to read at map scale). */
+export const FIG = 45
+
+/** Local figure layout for a block: ranks for field blocks, a two-deep line for a wall walk, crew for engines. */
+function layoutFigures(out: Float32Array, b: number, kind: 'block' | 'wall' | 'crew' | 'none') {
+  for (let f = 0; f < FIG; f++) {
+    const j = (b * FIG + f) * 4
+    let x = 0
+    let z = 0
+    let on = 1
+    if (kind === 'block') {
+      // 9 files x 5 ranks, loosely dressed
+      const col = f % 9
+      const row = Math.floor(f / 9)
+      x = (col - 4) * 0.19 + hash(b * 131 + f * 1.7) * 0.05
+      z = (row - 2) * 0.22 + hash(b * 71 + f * 2.3) * 0.05
+    } else if (kind === 'wall') {
+      // two ranks along the parapet (the wall is 0.8 thick); the rest held in reserve below
+      if (f >= 40) on = 0
+      const col = f % 20
+      const row = Math.floor(f / 20)
+      x = (col - 9.5) * 0.16 + hash(b * 31 + f) * 0.03
+      z = -0.15 + row * 0.24
+    } else if (kind === 'crew') {
+      // a dozen crew behind the engine
+      if (f >= 12) on = 0
+      x = ((f % 6) - 2.5) * 0.2
+      z = 0.75 + Math.floor(f / 6) * 0.22
+    } else on = 0
+    out[j] = x
+    out[j + 1] = z
+    out[j + 2] = hash(b * 17 + f * 5.1) * 0.35
+    out[j + 3] = on ? 1 + hash(b * 7 + f * 3.3) * 0.12 : 0
+  }
+}
+
+/**
+ * A soldier, facing -z, ~0.34 tall: `body` holds the faction-coloured parts (tunic, shield),
+ * `gear` the rest with vertex colours (legs, face, iron helmet, spear).
+ */
+function soldierGeometry() {
+  const paint = (g: THREE.BufferGeometry, hex: string) => {
+    const c = new THREE.Color(hex)
+    const n = g.attributes.position.count
+    const a = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3)
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3))
+    return g
+  }
+  const tunic = new THREE.CylinderGeometry(0.042, 0.062, 0.15, 7).translate(0, 0.19, 0)
+  const shoulders = new THREE.BoxGeometry(0.11, 0.035, 0.06).translate(0, 0.255, 0)
+  const shield = new THREE.CylinderGeometry(0.055, 0.055, 0.014, 10).rotateX(Math.PI / 2).translate(-0.06, 0.19, -0.035)
+  const body = mergeColored([tunic, shoulders, shield], false)
+  const legs = paint(new THREE.BoxGeometry(0.07, 0.12, 0.045).translate(0, 0.06, 0), '#3a3028')
+  const head = paint(new THREE.SphereGeometry(0.032, 8, 6).translate(0, 0.3, 0), '#c49a74')
+  const helmet = paint(new THREE.ConeGeometry(0.04, 0.055, 8).translate(0, 0.335, 0), '#57534b')
+  const brim = paint(new THREE.CylinderGeometry(0.045, 0.045, 0.008, 8).translate(0, 0.31, 0), '#4a463f')
+  const spear = paint(new THREE.CylinderGeometry(0.005, 0.005, 0.56, 4).translate(0.065, 0.27, -0.01), '#6e5132')
+  const tip = paint(new THREE.ConeGeometry(0.01, 0.04, 4).translate(0.065, 0.57, -0.01), '#b8b4a8')
+  const gear = mergeColored([legs, head, helmet, brim, spear, tip], true)
+  return { body, gear }
+}
+
+/** Counterweight trebuchet (回回砲), facing -z: two A-frames, axle, a long arm cocked back, weight box. */
+function trebuchetGeometry() {
+  const wood = '#6b4c2e'
+  const dark = '#4a3826'
+  const parts: THREE.BufferGeometry[] = []
+  const add = (g: THREE.BufferGeometry, hex: string) => {
+    const c = new THREE.Color(hex)
+    const n = g.attributes.position.count
+    const a = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3)
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3))
+    parts.push(g)
+  }
+  // base frame
+  add(new THREE.BoxGeometry(0.08, 0.08, 1.3).translate(-0.3, 0.04, 0), dark)
+  add(new THREE.BoxGeometry(0.08, 0.08, 1.3).translate(0.3, 0.04, 0), dark)
+  add(new THREE.BoxGeometry(0.68, 0.07, 0.08).translate(0, 0.04, -0.6), dark)
+  add(new THREE.BoxGeometry(0.68, 0.07, 0.08).translate(0, 0.04, 0.6), dark)
+  // A-frame uprights on each side
+  for (const sx of [-0.3, 0.3])
+    for (const lean of [-1, 1])
+      add(new THREE.BoxGeometry(0.06, 1.05, 0.06).rotateX(lean * 0.36).translate(sx, 0.5, lean * -0.18), wood)
+  // axle
+  add(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6).rotateZ(Math.PI / 2).translate(0, 0.98, 0), dark)
+  // throwing arm, cocked: long end down at the back, short end up at the front
+  add(new THREE.BoxGeometry(0.07, 0.07, 1.9).rotateX(-0.55).translate(0, 0.98 + 0.1, 0.2), wood)
+  // counterweight box hanging from the short (front) end
+  add(new THREE.BoxGeometry(0.34, 0.3, 0.3).translate(0, 1.05, -0.62), dark)
+  return mergeColored(parts, true)
+}
+
+function mergeColored(parts: THREE.BufferGeometry[], colored: boolean) {
+  const pos: number[] = []
+  const col: number[] = []
+  for (const g0 of parts) {
+    const g = g0.index ? g0.toNonIndexed() : g0
+    pos.push(...(g.attributes.position.array as Float32Array))
+    if (colored) col.push(...(g.attributes.color.array as Float32Array))
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  if (colored) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.computeVertexNormals()
+  return g
+}
+
+/** Nearest point on any standing city's wall to (x, z), with the wall's outward normal. */
+function nearestWall(x: number, z: number, structures: Battle['structures']) {
+  let best: { x: number; z: number; nx: number; nz: number; d: number } | null = null
+  for (const st of structures) {
+    if (st.kind !== 'city') continue
+    const local: [number, number][] = (st.outline as [number, number][] | undefined) ?? [
+      [-st.size[0] / 2, -st.size[1] / 2],
+      [st.size[0] / 2, -st.size[1] / 2],
+      [st.size[0] / 2, st.size[1] / 2],
+      [-st.size[0] / 2, st.size[1] / 2],
+    ]
+    const ring = local.map(([a, c]) => [a + st.pos[0], c + st.pos[1]] as [number, number])
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, az] = ring[i]
+      const [bx, bz] = ring[(i + 1) % ring.length]
+      const vx = bx - ax
+      const vz = bz - az
+      const len2 = vx * vx + vz * vz
+      // stay clear of the corner towers
+      const t = Math.max(0.12, Math.min(0.88, ((x - ax) * vx + (z - az) * vz) / len2))
+      const px = ax + t * vx
+      const pz = az + t * vz
+      const d = Math.hypot(x - px, z - pz)
+      if (d > 12 || (best && d >= best.d)) continue
+      const len = Math.sqrt(len2)
+      let nx = vz / len
+      let nz = -vx / len
+      if (nx * (px - st.pos[0]) + nz * (pz - st.pos[1]) < 0) [nx, nz] = [-nx, -nz]
+      best = { x: px, z: pz, nx, nz, d }
+    }
+  }
+  return best
+}
+
+/** Tug (horsetail standard): trident finial with a ring, and a cone of hanging hair strands. */
+function tugGeometry() {
+  const head = mergeGeoms([
+    new THREE.ConeGeometry(0.09, 0.7, 6).translate(0, 0.45, 0).toNonIndexed(),
+    new THREE.ConeGeometry(0.05, 0.4, 5).rotateZ(-0.35).translate(0.22, 0.32, 0).toNonIndexed(),
+    new THREE.ConeGeometry(0.05, 0.4, 5).rotateZ(0.35).translate(-0.22, 0.32, 0).toNonIndexed(),
+    new THREE.BoxGeometry(0.5, 0.06, 0.06).translate(0, 0.1, 0).toNonIndexed(),
+    new THREE.TorusGeometry(0.2, 0.045, 6, 18).rotateX(Math.PI / 2).toNonIndexed(),
+  ])
+  const strands: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 70; i++) {
+    const a = (i / 70) * Math.PI * 2 + hash(i) * 0.3
+    const r = 0.12 + (hash(i * 3.1) + 0.5) * 0.1
+    const len = 1.7 + hash(i * 5.7) * 0.5
+    const lean = 0.14 + (hash(i * 2.3) + 0.5) * 0.1
+    strands.push(
+      new THREE.CylinderGeometry(0.018, 0.03, len, 3)
+        .translate(0, -len / 2, 0)
+        .rotateZ(lean * Math.cos(a))
+        .rotateX(-lean * Math.sin(a))
+        .translate(Math.cos(a) * r, 0, Math.sin(a) * r)
+        .toNonIndexed(),
+    )
+  }
+  return { head, hair: mergeGeoms(strands) }
 }

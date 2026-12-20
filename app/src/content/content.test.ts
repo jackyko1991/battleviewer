@@ -58,3 +58,26 @@ describe('catalog', async () => {
     for (const f of fs.readdirSync(path.join(root, 'app/public/art'))) expect(credited.has(`app/public/art/${f}`)).toBe(true)
   })
 })
+
+describe('strategy', async () => {
+  const { strategies, warById } = await import('./index')
+  const { validateStrategy } = await import('../schema/strategy')
+
+  it('every strategic view belongs to a war and cross-references cleanly', () => {
+    for (const s of strategies) {
+      const war = warById.get(s.war)
+      expect(war, s.war).toBeDefined()
+      expect(validateStrategy(s, new Set(war!.campaigns.map((c) => c.id)))).toEqual([])
+    }
+  })
+
+  it('places sit inside the theatre', () => {
+    for (const s of strategies) {
+      const [[s0, w0], [n0, e0]] = s.theatre
+      for (const p of s.places) {
+        if (p.id === 'kaiping' || p.id === 'dadu') continue // capitals may lie beyond the frame
+        expect(p.at[0] >= s0 && p.at[0] <= n0 && p.at[1] >= w0 && p.at[1] <= e0, p.id).toBe(true)
+      }
+    }
+  })
+})

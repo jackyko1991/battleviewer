@@ -1,3 +1,4 @@
+import glyphs from '../data/banner-glyphs.json'
 import type { BannerSpec } from '../schema/catalog'
 
 /**
@@ -75,10 +76,7 @@ export function drawBanner(spec: BannerSpec, w = 128, h = 160, flip = false): HT
     g.strokeRect(b * 1.55, b * 1.55, w - b * 3.1, h - b * 3.1)
     g.globalAlpha = 1
     g.fillStyle = fg
-    g.font = `700 ${Math.round(w * 0.55)}px "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif`
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillText(spec.char ?? '', w * 0.5, h * 0.53)
+    drawChar(g, spec.char ?? '', spec.script, w * 0.5, h * 0.52, w * 0.6)
   } else if (spec.emblem === 'jerusalem-cross') {
     g.fillStyle = fg
     potent(g, w / 2, h / 2, Math.min(w, h) * 0.34, Math.min(w, h) * 0.075)
@@ -172,11 +170,37 @@ function drawStreamerBanner(g: CanvasRenderingContext2D, spec: BannerSpec, w: nu
   g.restore()
   if (spec.emblem === 'char') {
     g.fillStyle = fg
-    g.font = `700 ${Math.round(pw * 0.58)}px "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif`
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillText(spec.char ?? '', flip ? w - pw / 2 : pw / 2, h * 0.53)
+    drawChar(g, spec.char ?? '', spec.script, flip ? w - pw / 2 : pw / 2, h * 0.52, pw * 0.64)
   }
+}
+
+/**
+ * Draw one banner character centred at (cx, cy), `size` px per em, in the period script:
+ * outlines from banner-glyphs.json (漢隸 / 仿宋, extracted by tools/fonts/build_banner_glyphs.py),
+ * falling back to the brush 楷 web font for 'kai' or any character not extracted.
+ */
+export function drawChar(g: CanvasRenderingContext2D, ch: string, script: string | undefined, cx: number, cy: number, size: number) {
+  const glyph = script && script !== 'kai' ? (glyphs as Record<string, Record<string, { d: string; adv: number }>>)[script]?.[ch] : undefined
+  if (glyph) {
+    g.save()
+    g.translate(cx - (glyph.adv * size) / 2, cy - size / 2)
+    g.scale(size, size)
+    const path = new Path2D(glyph.d)
+    g.fill(path)
+    // 仿宋 is a light book face: thicken it to the weight of a character cut for a banner
+    if (script === 'fangsong') {
+      g.strokeStyle = g.fillStyle
+      g.lineWidth = 0.035
+      g.lineJoin = 'round'
+      g.stroke(path)
+    }
+    g.restore()
+    return
+  }
+  g.font = `700 ${Math.round(size * 0.92)}px "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(ch, cx, cy + size * 0.02)
 }
 
 /** Cross potent: a Greek cross whose arms end in crossbars. */

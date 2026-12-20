@@ -13,9 +13,13 @@ rasterio = "*"     # DEM clipping / reprojection for the terrain pipeline
 gdal = "*"
 pillow = "*"       # 16-bit heightmap PNG export
 scipy = "*"        # large-scale smoothing, river carving
+fonttools = ">=4.69.1,<5"
 
 [tasks]
+histmaps = { cmd = "python -I tools/maps/prepare_historical_maps.py", description = "Resize public-domain historical map plates (needs data/raw/herrmann)" }
+glyphs = { cmd = "python -I tools/fonts/build_banner_glyphs.py", description = "Extract period-script banner glyph outlines (needs data/raw/fonts)" }
 textures = { cmd = "python -I tools/textures/prepare_textures.py", description = "Copy Poly Haven CC0 textures into the app (needs data/raw/polyhaven)" }
+theatre = { cmd = "python -I tools/map/build_theatre_relief.py", description = "Build high-resolution strategic relief from Terrain Tiles (needs data/raw/terrain)" }
 basemap = { cmd = "python -I tools/map/build_basemap.py", description = "Build map relief + rivers from Natural Earth (needs data/raw/naturalearth)" }
 install = { cmd = "npm install", cwd = "app" }
 dev = { cmd = "npm run dev", cwd = "app", depends-on = ["install"] }
