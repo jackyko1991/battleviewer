@@ -1,19 +1,23 @@
+import { Environment } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import * as THREE from 'three'
+import { useEffect, useMemo, useRef, Suspense } from 'react'
 import { battleById, warOfBattle } from '../content'
 import { matchPhaseIndex, resolvePhases } from '../engine/modeResolver'
 import { makeHeightFn } from '../engine/terrain'
 import { useT } from '../i18n'
-import { CameraRig } from '../scene/CameraRig'
+import { CameraRig, NORTH_EVENT } from '../scene/CameraRig'
 import { Supply } from '../scene/Supply'
 import { Units } from '../scene/Units'
-import { Structures, Terrain } from '../scene/World'
+import { Forest, Structures, SUN_POSITION, Terrain } from '../scene/World'
+import { PostFX } from '../scene/PostFX'
 import { themes, themeVars } from '../themes'
 import type { Battle, Confidence, Phase } from '../schema/battle'
 import { href, type BattleParams } from '../state/route'
 import { useViewer } from '../state/store'
 import { LangToggle, ModeToggle } from './Toggles'
 import { WebGLGuard } from './WebGLGuard'
+import { useFlag3d } from './useFlag3d'
 
 const PHASE_SECONDS = 7
 
@@ -68,6 +72,10 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
     return () => window.removeEventListener('keydown', on)
   }, [idx, phases.length, goTo, setPlaying])
 
+  const compassRose = useRef<HTMLSpanElement>(null)
+  const r3d = useFlag3d()
+  const compassUrl = r3d?.renderCompass()
+
   const switchMode = (m: 'history' | 'story') => {
     if (m === mode) return
     const next = resolvePhases(battle, m)
@@ -77,18 +85,69 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
   return (
     <div className={`battle ${mode} theme-${theme}`} style={themeVars(theme)}>
       <WebGLGuard fallback={<p className="no-webgl">{t('noWebgl')}</p>}>
-      <Canvas camera={{ fov: 45, near: 0.5, far: 1200, position: [0, 90, 120] }} dpr={[1, 2]}>
+      <Canvas
+        camera={{ fov: 45, near: 0.5, far: 1200, position: [0, 90, 120] }}
+        dpr={[1, 2]}
+        shadows={{ type: THREE.PCFSoftShadowMap }}
+        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.9 }}
+      >
         <color attach="background" args={[paper]} />
-        <fog attach="fog" args={[paper, 160, 420]} />
-        <hemisphereLight args={['#fff6e0', '#7f7456', 1.2]} />
-        <directionalLight position={[80, 140, 50]} intensity={1.7} />
+        {/* warm haze so distant hills fade into the paper */}
+        <fog attach="fog" args={['#e6d9bc', 120, 360]} />
+        <hemisphereLight args={['#fff3dc', '#8a7b5c', 1.0]} />
+        {/* low golden-hour sun (~30° elevation) with soft shadows over the whole map */}
+        <directionalLight
+          position={SUN_POSITION}
+          intensity={2.9}
+          color="#fff0d6"
+          castShadow
+          shadow-mapSize={[4096, 4096]}
+          shadow-camera-left={-140}
+          shadow-camera-right={140}
+          shadow-camera-top={140}
+          shadow-camera-bottom={-140}
+          shadow-camera-near={10}
+          shadow-camera-far={500}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.35}
+        />
+        {/* a soft sky for reflections on the river (rendered once, no downloaded HDR) */}
+        {/* sky lighting: Poly Haven CC0 sunset HDRI (reflections and fill only; the background stays our fog colour) */}
+        <Suspense fallback={null}>
+          <Environment files={`${import.meta.env.BASE_URL}env/belfast_sunset_puresky_1k.hdr`} environmentIntensity={0.55} />
+        </Suspense>
         <Terrain battle={battle} height={height} />
+        <Forest battle={battle} height={height} />
         <Structures battle={battle} height={height} phase={phase} />
         <Units battle={battle} height={height} phase={phase} />
         {showSupply && <Supply battle={battle} height={height} phase={phase} />}
-        <CameraRig phase={phase} height={height} />
+        <CameraRig phase={phase} height={height} compass={compassRose} />
+        <PostFX />
       </Canvas>
       </WebGLGuard>
+
+      <button
+        className="scene-compass"
+        onClick={() => window.dispatchEvent(new Event(NORTH_EVENT))}
+        title={t('northUp')}
+        aria-label={t('northUp')}
+      >
+        <span className="scene-compass-rose" ref={compassRose}>
+          <span className="scene-compass-disc">
+          {compassUrl ? (
+            <img src={compassUrl} alt="" />
+          ) : (
+            <svg viewBox="-30 -30 60 60" aria-hidden>
+              <circle r="27" fill="rgba(253,248,234,0.92)" stroke="#4a3a26" strokeWidth="1.2" />
+              <path d="M0,-19 L4.5,0 L0,3 L-4.5,0 Z" fill="#a8321f" />
+              <path d="M0,19 L4.5,0 L0,-3 L-4.5,0 Z" fill="#4a3a26" />
+            </svg>
+          )}
+          </span>
+          <b className="scene-compass-n">N</b>
+        </span>
+        <span>{t('north')}</span>
+      </button>
 
       <header className="topbar">
         <a className="back" href={war ? href({ kind: 'war', id: war.id }) : href({ kind: 'home' })}>
@@ -148,6 +207,7 @@ function ConfidenceBadge({ c }: { c: Confidence }) {
 }
 
 function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
+  const setHiUnit = useViewer((st) => st.setHiUnit)
   const { t, l } = useT()
   const panel = useViewer((s) => s.panel)
   const setPanel = useViewer((s) => s.setPanel)
@@ -181,7 +241,7 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
                 if (!u) return null
                 const f = factions.get(u.faction)
                 return (
-                  <li key={s.unit}>
+                  <li key={s.unit} onMouseEnter={() => setHiUnit(s.unit)} onMouseLeave={() => setHiUnit(null)}>
                     <span className="swatch" style={{ background: f?.color }} />
                     <span className="u-name">
                       {l(u.name)}

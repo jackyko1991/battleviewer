@@ -36,6 +36,8 @@ const ui = {
   belligerents: { zh: '交戰方與旗號', en: 'Belligerents & banners' },
   playable: { zh: '可進入', en: 'playable' },
   close: { zh: '關閉', en: 'Close' },
+  north: { zh: '北', en: 'N' },
+  northUp: { zh: '回正北（北方朝上）', en: 'Reset view to north-up' },
   aboutWar: { zh: '戰爭概覽', en: 'About this war' },
   chooseWar: { zh: '選擇戰爭', en: 'Choose a war' },
   campaigns: { zh: '戰役', en: 'Campaigns' },

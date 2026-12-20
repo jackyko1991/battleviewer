@@ -48,6 +48,7 @@ const UnitSnapshot = z.object({
   state: z.enum(['idle', 'moving', 'fighting', 'routed', 'destroyed', 'surrendered']).default('idle'),
 })
 
+// yaw: degrees the camera swings round from due south; 0 = looking north, north at the top of the screen (the default)
 const Camera = z.object({ target: Vec2, distance: z.number().positive(), pitch: z.number().default(50), yaw: z.number().default(0) })
 
 const SupplyState = z.object({ route: z.string(), status: z.enum(['open', 'contested', 'cut']) })

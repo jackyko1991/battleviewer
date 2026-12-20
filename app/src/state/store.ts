@@ -11,6 +11,8 @@ interface ViewerState {
   playing: boolean
   showSupply: boolean
   panel: 'phase' | 'background' | 'people' | 'compare'
+  hiUnit: string | null // unit under the pointer (in the scene or the side panel): shows its label
+  setHiUnit: (id: string | null) => void
   setMode: (m: ViewMode, phaseIndex: number) => void
   setLang: (l: Lang) => void
   goTo: (i: number) => void
@@ -29,6 +31,8 @@ export const useViewer = create<ViewerState>((set) => ({
   playing: false,
   showSupply: true,
   panel: 'phase',
+  hiUnit: null,
+  setHiUnit: (hiUnit) => set({ hiUnit }),
   setMode: (mode, phaseIndex) => set({ mode, phaseIndex }),
   setLang: (lang) => {
     localStorage.setItem('bv.lang', lang)

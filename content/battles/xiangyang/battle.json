@@ -119,7 +119,7 @@
       "dateLabel": { "zh": "小說：約1259年", "en": "Novel: c. 1259" },
       "title": { "zh": "大汗殞命城下", "en": "The Khan falls at the walls" },
       "desc": { "zh": "（小說情節）楊過於亂軍中擊殺蒙哥，蒙古大軍撤退，襄陽之圍暫解。史實：蒙哥死於四川釣魚城下，並非襄陽。", "en": "(Novel) Yang Guo kills Möngke in the chaos of battle and the Mongol army withdraws. Historically, Möngke died at Diaoyu Fortress in Sichuan, not at Xiangyang." },
-      "camera": { "target": [0, 50], "distance": 45, "pitch": 40, "yaw": 20 },
+      "camera": { "target": [0, 50], "distance": 45, "pitch": 40, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
         { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
@@ -136,7 +136,7 @@
       "title": { "zh": "築堡封江", "en": "Forts on the river" },
       "desc": { "zh": "阿朮與劉整率軍抵達，在鹿門山與白河口築堡，扼住漢水，開始長期圍困，而非強攻城牆。", "en": "Aju and Liu Zheng arrive and build forts at Lumen Mountain and the mouth of the Bai River, choking the Han. The blockade begins: the walls are not stormed." },
       "sources": [{ "ref": "元史·阿朮傳" }, { "ref": "元史·劉整傳" }, { "ref": "宋史·度宗本紀" }],
-      "camera": { "target": [30, 5], "distance": 110, "pitch": 55, "yaw": -15 },
+      "camera": { "target": [30, 5], "distance": 110, "pitch": 55, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
         { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
@@ -151,7 +151,7 @@
       "title": { "zh": "援軍屢敗，水師成形", "en": "Relief fails, a navy is born" },
       "desc": { "zh": "劉整督造戰船、日夜操練水軍。夏貴、范文虎先後率宋軍船隊溯漢水來援，皆被擊退，下游補給線被切斷。", "en": "Liu Zheng builds war boats and drills crews day and night. Song relief fleets under Xia Gui and Fan Wenhu sail up the Han and are beaten back in turn. The downstream supply line is cut." },
       "sources": [{ "ref": "元史·劉整傳" }, { "ref": "宋史·度宗本紀" }],
-      "camera": { "target": [35, 35], "distance": 120, "pitch": 55, "yaw": 10 },
+      "camera": { "target": [35, 35], "distance": 120, "pitch": 55, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
         { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
@@ -167,7 +167,7 @@
       "title": { "zh": "張順、張貴突圍入城", "en": "The Zhang brothers run the blockade" },
       "desc": { "zh": "張順、張貴招募約三千名死士，乘百艘輕舟順漢水而下，衝破封鎖，把鹽和布運入久困的襄陽。張順戰死。", "en": "Zhang Shun and Zhang Gui recruit about 3,000 volunteers and sail some hundred light boats down the Han, break through the blockade and bring salt and cloth into starving Xiangyang. Zhang Shun is killed." },
       "sources": [{ "ref": "宋史·忠義傳·張順、張貴" }],
-      "camera": { "target": [-20, 0], "distance": 60, "pitch": 40, "yaw": -40 },
+      "camera": { "target": [-20, 0], "distance": 60, "pitch": 40, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
         { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
@@ -183,7 +183,7 @@
       "title": { "zh": "張貴突圍戰死", "en": "Zhang Gui's breakout fails" },
       "desc": { "zh": "張貴試圖再次突圍，與下游的宋軍會合。約定的援軍未到，他被俘後遇害。從此襄陽再無外援。", "en": "Zhang Gui tries to break out downstream to meet a Song army. The promised help never comes; he is captured and killed. Xiangyang is now fully isolated." },
       "sources": [{ "ref": "宋史·忠義傳·張順、張貴" }],
-      "camera": { "target": [36, 12], "distance": 70, "pitch": 45, "yaw": 15 },
+      "camera": { "target": [36, 12], "distance": 70, "pitch": 45, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
         { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison" },
@@ -199,7 +199,7 @@
       "title": { "zh": "回回砲破樊城", "en": "Trebuchets break Fancheng" },
       "desc": { "zh": "元軍焚毀襄樊浮橋，使兩城無法互援。亦思馬因建造的配重式回回砲轟擊樊城，城陷，守將范天順自盡，牛富巷戰而死。", "en": "Yuan troops burn the floating bridge so the two cities can no longer help each other. Counterweight trebuchets built by Ismāʿīl batter Fancheng until it falls. Fan Tianshun takes his own life; Niu Fu dies fighting in the streets." },
       "sources": [{ "ref": "元史·亦思馬因傳" }, { "ref": "宋史·忠義傳·牛富" }],
-      "camera": { "target": [-2, -20], "distance": 55, "pitch": 40, "yaw": 160 },
+      "camera": { "target": [-2, -10], "distance": 60, "pitch": 48, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison" },
         { "unit": "song-fc", "pos": [-2, -14], "formation": "garrison", "state": "destroyed" },
@@ -231,7 +231,7 @@
       "dateLabel": { "zh": "小說：襄陽城破", "en": "Novel: the fall" },
       "title": { "zh": "郭靖、黃蓉殉城", "en": "Guo Jing and Huang Rong fall with the city" },
       "desc": { "zh": "（小說情節，見《倚天屠龍記》開篇的回顧）襄陽終於失守，郭靖、黃蓉與城共存亡。史實：守將呂文煥是開城投降的。", "en": "(Novel, recalled at the start of The Heaven Sword and Dragon Saber) Xiangyang finally falls, and Guo Jing and Huang Rong die defending it. Historically, commander Lü Wenhuan surrendered the city." },
-      "camera": { "target": [0, 14], "distance": 55, "pitch": 45, "yaw": 30 },
+      "camera": { "target": [0, 14], "distance": 55, "pitch": 45, "yaw": 0 },
       "units": [
         { "unit": "song-xy", "pos": [0, 14], "formation": "garrison", "state": "destroyed" },
         { "unit": "guo-jing", "pos": [0, 8], "state": "destroyed" },

@@ -10,7 +10,10 @@ import type { Phase } from '../schema/battle'
  * RTS camera: MapControls (pan / rotate / zoom) + WASD/arrow keys, and a
  * cinematic glide to each phase's camera shot. Any user input cancels the glide.
  */
-export function CameraRig({ phase, height }: { phase: Phase; height: HeightFn }) {
+/** Event the compass dispatches to swing the view back to north-up. */
+export const NORTH_EVENT = 'bv:north-up'
+
+export function CameraRig({ phase, height, compass }: { phase: Phase; height: HeightFn; compass?: React.RefObject<HTMLElement | SVGElement | null> }) {
   const controls = useRef<MapControlsImpl>(null!)
   const camera = useThree((s) => s.camera)
   const keys = useRef(new Set<string>())
@@ -34,6 +37,20 @@ export function CameraRig({ phase, height }: { phase: Phase; height: HeightFn })
     }
     anim.current = { t: 0, fromP: camera.position.clone(), fromT: c.target.clone(), toP, toT }
   }, [phase, camera, height])
+
+  // compass click: keep target, distance and pitch; rotate round to look due north
+  useEffect(() => {
+    const north = () => {
+      const c = controls.current
+      if (!c) return
+      const off = camera.position.clone().sub(c.target)
+      const horiz = Math.hypot(off.x, off.z)
+      const toP = new THREE.Vector3(c.target.x, camera.position.y, c.target.z + horiz)
+      anim.current = { t: 0, fromP: camera.position.clone(), fromT: c.target.clone(), toP, toT: c.target.clone() }
+    }
+    window.addEventListener(NORTH_EVENT, north)
+    return () => window.removeEventListener(NORTH_EVENT, north)
+  }, [camera])
 
   useEffect(() => {
     const c = controls.current
@@ -83,6 +100,15 @@ export function CameraRig({ phase, height }: { phase: Phase; height: HeightFn })
       }
     }
     c.update()
+    // compass: north (-z) relative to the view direction; screen-up is the camera's forward
+    if (compass?.current) {
+      const fx = c.target.x - camera.position.x
+      const fz = c.target.z - camera.position.z
+      const az = (Math.atan2(fx, -fz) * 180) / Math.PI // 0 when looking north
+      // the rose turns; the upright "N" (a CSS variable consumer) orbits to sit off the north tip
+      const deg = (-az).toFixed(1)
+      if (compass.current.style.getPropertyValue('--north') !== `${deg}deg`) compass.current.style.setProperty('--north', `${deg}deg`)
+    }
   })
 
   return (

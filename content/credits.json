@@ -27,6 +27,76 @@
       "source": "https://commons.wikimedia.org/wiki/File:Saladin_captures_Holy_Cross_from_Guy_of_Lusignan_at_battle_of_Hadin_in_1187,_Matthew_Paris%27s_Chronica_Maiora,_1235-59_(24034025387).jpg",
       "license": "Public domain",
       "changes": "Resized to 1600px, converted to RGB, recompressed"
+    },
+    {
+      "file": "app/public/textures/grass_ground_diff_1k.jpg",
+      "title": {
+        "zh": "Poly Haven〈草地〉",
+        "en": "Poly Haven, Grass Ground"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/grass_ground",
+      "license": "CC0",
+      "changes": "Colour, normal and roughness maps (1K); ground of the battle map"
+    },
+    {
+      "file": "app/public/textures/aerial_ground_rock_diff_1k.jpg",
+      "title": {
+        "zh": "Poly Haven〈岩土地面〉",
+        "en": "Poly Haven, Aerial Ground Rock"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/aerial_ground_rock",
+      "license": "CC0",
+      "changes": "Colour, normal and roughness maps (1K); slopes and river banks"
+    },
+    {
+      "file": "app/public/textures/brick_wall_02_diff_1k.jpg",
+      "title": {
+        "zh": "Poly Haven〈磚牆〉",
+        "en": "Poly Haven, Brick Wall 02"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/brick_wall_02",
+      "license": "CC0",
+      "changes": "Colour map converted to greyscale and tinted grey (Song grey brick); normal and roughness unchanged"
+    },
+    {
+      "file": "app/public/textures/ceramic_roof_01_diff_1k.jpg",
+      "title": {
+        "zh": "Poly Haven〈陶瓦屋頂〉",
+        "en": "Poly Haven, Ceramic Roof 01"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/ceramic_roof_01",
+      "license": "CC0",
+      "changes": "Colour map converted to greyscale and tinted dark grey (Song grey tile); normal and roughness unchanged"
+    },
+    {
+      "file": "app/public/env/belfast_sunset_puresky_1k.hdr",
+      "title": {
+        "zh": "Poly Haven〈貝爾法斯特日落天空 HDRI〉",
+        "en": "Poly Haven, Belfast Sunset (Pure Sky) HDRI"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/belfast_sunset_puresky",
+      "license": "CC0",
+      "changes": "1K HDR used as sky lighting for reflections"
     }
   ]
 }

@@ -271,6 +271,7 @@
         "en": "Nearly two centuries of war between European crusaders and Muslim powers over the Holy Land."
       },
       "art": "art/crusades-hattin-matthew-paris.jpg",
+      "artFocus": "50% 30%",
       "palette": "#7a5a3a",
       "theme": "parchment",
       "campaigns": [
@@ -322,12 +323,15 @@
             "color": "#b3261e",
             "fg": "#f6e7b0",
             "emblem": "char",
-            "char": "宋"
+            "char": "宋",
+            "tails": 3,
+            "finial": "spear-tuft",
+            "pole": "#6e2419"
           },
           "confidence": "inferred",
           "note": {
-            "zh": "宋代沒有國旗，軍隊以主帥旗號為標誌；宋朝自居「火德」，故以紅色表示。",
-            "en": "There were no national flags; Song armies flew their commanders' banners. Red reflects the dynasty's chosen element, fire (火德)."
+            "zh": "宋代沒有國旗，軍隊以主帥旗號為標誌；宋朝自居「火德」，故以紅色表示。旗形依北宋《武經總要》：漆竿、鎞首、纛頭、三條火焰腳；金邊參照《大駕鹵簿圖書》。",
+            "en": "There were no national flags; Song armies flew their commanders' banners. Red reflects the dynasty's chosen element, fire (火德). The form follows the Song military manual Wujing Zongyao (武經總要): lacquered pole, spear-like tip, feather tuft and three flame-shaped streamers; the gold border follows the Song Imperial Procession scroll (大駕鹵簿圖書)."
           }
         },
         {
@@ -352,6 +356,7 @@
         "en": "A war of more than forty years between the Mongols and the Southern Song. The Song held out behind the Yangtze, the Han River and fortified mountain cities, until Xiangyang fell and the dynasty collapsed. It is also the historical stage of Jin Yong's Condor Trilogy."
       },
       "art": "art/song-yuan-kublai-hunting.jpg",
+      "artFocus": "55% 2%",
       "palette": "#8a4b2a",
       "theme": "ink-wash",
       "campaigns": [

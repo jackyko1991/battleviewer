@@ -60,3 +60,56 @@ function smoothstep(e0: number, e1: number, x: number) {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
 }
+
+/** Smooth value noise in [-1, 1] (hash lattice + smoothstep interpolation), deterministic. */
+export function valueNoise(x: number, z: number): number {
+  const xi = Math.floor(x)
+  const zi = Math.floor(z)
+  const fx = x - xi
+  const fz = z - zi
+  const u = fx * fx * (3 - 2 * fx)
+  const v = fz * fz * (3 - 2 * fz)
+  const h = (i: number, j: number) => {
+    const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453
+    return (s - Math.floor(s)) * 2 - 1
+  }
+  const a = h(xi, zi)
+  const b = h(xi + 1, zi)
+  const c = h(xi, zi + 1)
+  const d = h(xi + 1, zi + 1)
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+/** Fractal Brownian motion: octaves of value noise, roughly in [-1, 1]. */
+export function fbm(x: number, z: number, octaves = 4): number {
+  let sum = 0
+  let amp = 0.5
+  let f = 1
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * valueNoise(x * f, z * f)
+    f *= 2.03
+    amp *= 0.5
+  }
+  return sum
+}
+
+/** Nearest point on a polyline to (x, z). */
+export function nearestOnPolyline(x: number, z: number, pts: Vec2[]): [number, number] {
+  let best = Infinity
+  let out: [number, number] = [pts[0][0], pts[0][1]]
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i]
+    const [bx, bz] = pts[i + 1]
+    const vx = bx - ax
+    const vz = bz - az
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)))
+    const px = ax + t * vx
+    const pz = az + t * vz
+    const d = Math.hypot(x - px, z - pz)
+    if (d < best) {
+      best = d
+      out = [px, pz]
+    }
+  }
+  return out
+}

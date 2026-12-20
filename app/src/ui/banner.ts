@@ -8,7 +8,14 @@ import type { BannerSpec } from '../schema/catalog'
  * - tug: horse-tail standard (drawn as a 2D icon; the globe shows it in 3D)
  * Used for the 3D flags (CanvasTexture) and, via data URLs, for 2D UI chips.
  */
-export function drawBanner(spec: BannerSpec, w = 128, h = 160): HTMLCanvasElement {
+/** Canvas size for a banner at height h: a portrait panel, plus room for streamers if it has them. */
+export function bannerSize(spec: BannerSpec, h: number): [number, number] {
+  const panel = Math.round(h * 0.8)
+  return [spec.kind === 'field' && (spec.tails ?? 0) > 0 ? Math.round(panel * 2.15) : panel, h]
+}
+
+/** `flip` puts the hoist (pole side) on the right, so streamers trail to the left; text stays readable. */
+export function drawBanner(spec: BannerSpec, w = 128, h = 160, flip = false): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -48,24 +55,30 @@ export function drawBanner(spec: BannerSpec, w = 128, h = 160): HTMLCanvasElemen
     return c
   }
 
+  if (spec.kind === 'field' && (spec.tails ?? 0) > 0) {
+    drawStreamerBanner(g, spec, w, h, flip)
+    return c
+  }
+
   g.fillStyle = spec.color
   g.fillRect(0, 0, w, h)
 
   if (spec.emblem === 'char') {
-    // toothed border (火焰邊) on the three free edges
-    g.fillStyle = fg
-    const t = Math.round(w / 9)
-    for (let x = 0; x < w; x += t) tri(g, x, 0, t, t * 0.8, 'down')
-    for (let x = 0; x < w; x += t) tri(g, x, h, t, t * 0.8, 'up')
-    for (let y = 0; y < h; y += t) tri(g, w, y, t, t * 0.8, 'left')
+    // border band with a fine inner rule (cloth trim), not saw teeth
+    const b = Math.min(w, h) * 0.09
     g.strokeStyle = fg
-    g.lineWidth = Math.max(2, w / 40)
-    g.strokeRect(w * 0.14, h * 0.14, w * 0.66, h * 0.72)
+    g.globalAlpha = 0.85
+    g.lineWidth = b
+    g.strokeRect(b / 2, b / 2, w - b, h - b)
+    g.globalAlpha = 0.55
+    g.lineWidth = Math.max(1, w / 90)
+    g.strokeRect(b * 1.55, b * 1.55, w - b * 3.1, h - b * 3.1)
+    g.globalAlpha = 1
     g.fillStyle = fg
     g.font = `700 ${Math.round(w * 0.55)}px "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText(spec.char ?? '', w * 0.47, h * 0.52)
+    g.fillText(spec.char ?? '', w * 0.5, h * 0.53)
   } else if (spec.emblem === 'jerusalem-cross') {
     g.fillStyle = fg
     potent(g, w / 2, h / 2, Math.min(w, h) * 0.34, Math.min(w, h) * 0.075)
@@ -92,22 +105,78 @@ export function drawBanner(spec: BannerSpec, w = 128, h = 160): HTMLCanvasElemen
   return c
 }
 
-function tri(g: CanvasRenderingContext2D, x: number, y: number, t: number, d: number, dir: 'up' | 'down' | 'left') {
-  g.beginPath()
-  if (dir === 'down') {
-    g.moveTo(x, y)
-    g.lineTo(x + t, y)
-    g.lineTo(x + t / 2, y + d)
-  } else if (dir === 'up') {
-    g.moveTo(x, y)
-    g.lineTo(x + t, y)
-    g.lineTo(x + t / 2, y - d)
-  } else {
-    g.moveTo(x, y)
-    g.lineTo(x, y + t)
-    g.lineTo(x - d, y + t / 2)
+/**
+ * Song-style banner after 大駕鹵簿圖書: a red panel with a gold border band and a
+ * white emblem, and flame-edged streamers with ringed cuffs trailing from the fly.
+ */
+function drawStreamerBanner(g: CanvasRenderingContext2D, spec: BannerSpec, w: number, h: number, flip: boolean) {
+  const fg = spec.fg ?? '#f6efe0'
+  const gold = '#e2b04a'
+  const pw = Math.round(h * 0.8) // panel width
+  g.save()
+  if (flip) {
+    g.translate(w, 0)
+    g.scale(-1, 1)
   }
-  g.fill()
+  // streamers first, so the panel overlaps their roots
+  const n = spec.tails ?? 3
+  for (let i = 0; i < n; i++) {
+    const y0 = h * (0.16 + (i * 0.5) / Math.max(1, n - 1)) * 0.9
+    const pts: [number, number][] = []
+    const bot: [number, number][] = []
+    const steps = 48
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps
+      const x = pw - 4 + t * (w - pw)
+      const cy = y0 + Math.sin(t * Math.PI * 2.4 + i * 0.9) * h * 0.06 * t - t * h * 0.08
+      const hw = h * 0.09 * (1 - t * 0.75) * (1 + 0.28 * Math.max(0, Math.sin(t * 46)))
+      pts.push([x, cy - hw])
+      bot.push([x, cy + hw])
+    }
+    g.beginPath()
+    pts.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y)))
+    bot.reverse().forEach(([x, y]) => g.lineTo(x, y))
+    g.closePath()
+    g.fillStyle = spec.color
+    g.fill()
+    g.lineWidth = Math.max(1.2, h / 70)
+    g.strokeStyle = gold
+    g.stroke()
+    // ringed cuffs along the streamer
+    g.strokeStyle = fg
+    g.lineWidth = Math.max(1.5, h / 50)
+    bot.reverse()
+    for (let j = 8; j < steps; j += 9) {
+      g.beginPath()
+      g.moveTo(pts[j][0], pts[j][1])
+      g.lineTo(bot[j][0], bot[j][1])
+      g.stroke()
+    }
+  }
+  // panel with gold border band and an inner white rule
+  g.fillStyle = spec.color
+  g.fillRect(0, 0, pw, h)
+  const b = h * 0.075
+  g.strokeStyle = gold
+  g.lineWidth = b
+  g.strokeRect(b / 2, b / 2, pw - b, h - b)
+  g.strokeStyle = fg
+  g.lineWidth = Math.max(1, h / 90)
+  g.strokeRect(b * 1.5, b * 1.5, pw - b * 3, h - b * 3)
+  const sh = g.createLinearGradient(0, 0, pw, 0)
+  sh.addColorStop(0, 'rgba(0,0,0,0.14)')
+  sh.addColorStop(0.6, 'rgba(255,255,255,0.05)')
+  sh.addColorStop(1, 'rgba(0,0,0,0.12)')
+  g.fillStyle = sh
+  g.fillRect(0, 0, pw, h)
+  g.restore()
+  if (spec.emblem === 'char') {
+    g.fillStyle = fg
+    g.font = `700 ${Math.round(pw * 0.58)}px "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(spec.char ?? '', flip ? w - pw / 2 : pw / 2, h * 0.53)
+  }
 }
 
 /** Cross potent: a Greek cross whose arms end in crossbars. */
@@ -130,12 +199,13 @@ export function ensureBannerFont(): Promise<unknown> {
 }
 
 const urlCache = new Map<string, string>()
-export function bannerDataUrl(spec: BannerSpec): string {
+export function bannerDataUrl(spec: BannerSpec, flip = false): string {
   // don't cache a fallback-font rendering: key includes whether the font is ready
-  const key = JSON.stringify(spec) + document.fonts.check(BANNER_FONT, '宋')
+  const key = JSON.stringify(spec) + flip + document.fonts.check(BANNER_FONT, '宋')
   let u = urlCache.get(key)
   if (!u) {
-    u = drawBanner(spec, 96, 120).toDataURL()
+    const [w, h] = bannerSize(spec, 120)
+    u = drawBanner(spec, w, h, flip).toDataURL()
     urlCache.set(key, u)
   }
   return u

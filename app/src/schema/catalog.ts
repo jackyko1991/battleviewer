@@ -8,6 +8,11 @@ export const BannerSpec = z.object({
   fg: z.string().optional(),
   emblem: z.enum(['none', 'char', 'jerusalem-cross']).default('none'),
   char: z.string().optional(),
+  // flame-shaped streamers (旒) trailing from the fly, as on Song banners in 大駕鹵簿圖書
+  tails: z.number().int().min(0).max(5).default(0),
+  // pole top: Song 武經總要 banners carry a spear-like 鎞首 over a feather tuft (纛頭) on a lacquered pole (漆竿)
+  finial: z.enum(['none', 'spear-tuft']).default('none'),
+  pole: z.string().optional(),
 })
 export type BannerSpec = z.infer<typeof BannerSpec>
 
@@ -34,6 +39,7 @@ export const War = z.object({
   sides: z.array(Side).min(2).max(3), // belligerents and the banners they actually flew
   summary: L10n,
   art: z.string().nullable(), // path under app/public; null = procedural ink-wash
+  artFocus: z.string().default('50% 50%'), // CSS object-position: where the artwork's subject is
   palette: z.string(),
   theme: z.enum(['ink-wash', 'parchment']), // era look for the war page and its battles (see src/themes.ts)
   campaigns: z.array(Campaign).min(1),

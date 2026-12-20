@@ -15,6 +15,8 @@ pillow = "*"       # 16-bit heightmap PNG export
 scipy = "*"        # large-scale smoothing, river carving
 
 [tasks]
+textures = { cmd = "python -I tools/textures/prepare_textures.py", description = "Copy Poly Haven CC0 textures into the app (needs data/raw/polyhaven)" }
+basemap = { cmd = "python -I tools/map/build_basemap.py", description = "Build map relief + rivers from Natural Earth (needs data/raw/naturalearth)" }
 install = { cmd = "npm install", cwd = "app" }
 dev = { cmd = "npm run dev", cwd = "app", depends-on = ["install"] }
 build = { cmd = "npm run build", cwd = "app", depends-on = ["install"] }
