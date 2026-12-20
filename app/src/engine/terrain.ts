@@ -47,19 +47,26 @@ export function sampleDem(d: Dem, x: number, z: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v
 }
 
+/**
+ * Battles with a DEM keep the real terrain's shape with its relief exaggerated, so the hills frame
+ * the valley at RTS camera height; models are at a heroic, readable scale (see World DETAIL_REAL).
+ */
+export const RELIEF_X = 3
+
 export function makeHeightFn(b: Battle, dem?: Dem): HeightFn {
   const { riverWidth, waterLevel, hills } = b.terrain
   const channels = [{ path: riverPath(b), half: riverWidth / 2 }, ...b.terrain.tributaries.map((t) => ({ path: catmullRom(t.path, 12), half: t.width / 2 }))]
   const pads = b.structures.filter((s) => s.kind !== 'bridge' && s.kind !== 'spring')
-  // true scale with a DEM: a 6 m channel and banks shelving over ~150 m; the procedural ground keeps its old, exaggerated profile
+  // with a DEM: a channel deep enough to read, in banks shelving over ~200 m;
+  // the procedural ground keeps its old profile
   const real = !!dem
-  const depth = real ? 0.06 : 1.2
-  const bankW = real ? 1.5 : 9
-  const bankLevel = waterLevel + (real ? 0.02 : 0.6)
-  const padRamp = real ? 1.2 : 4
+  const depth = real ? 0.3 : 1.2
+  const bankW = real ? 2.2 : 9
+  const bankLevel = waterLevel + (real ? 0.07 : 0.6)
+  const padRamp = real ? 2 : 4
 
   const baseHeight = (x: number, z: number) => {
-    if (dem) return waterLevel + (sampleDem(dem, x, z) - b.terrain.demWaterM) / 100
+    if (dem) return waterLevel + ((sampleDem(dem, x, z) - b.terrain.demWaterM) / 100) * RELIEF_X
     let h = bankLevel + 0.4 * Math.sin(x * 0.05) * Math.cos(z * 0.04) + 0.25 * Math.sin(x * 0.13 + z * 0.09)
     for (const hl of hills) {
       const d2 = ((x - hl.pos[0]) ** 2 + (z - hl.pos[1]) ** 2) / (hl.radius * hl.radius)
@@ -72,7 +79,7 @@ export function makeHeightFn(b: Battle, dem?: Dem): HeightFn {
     return h
   }
 
-  const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.03 : 0), baseHeight(p.pos[0], p.pos[1])))
+  const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.08 : 0), baseHeight(p.pos[0], p.pos[1])))
   let distAt: ((ci: number, x: number, z: number) => number) | null = null
   const dist = (ci: number, x: number, z: number) => (distAt ? distAt(ci, x, z) : distToPolyline(x, z, channels[ci].path))
   const full: HeightFn = (x, z) => {
@@ -97,7 +104,7 @@ export function makeHeightFn(b: Battle, dem?: Dem): HeightFn {
     if (real) {
       let inChannel = false
       for (let ci = 0; ci < channels.length; ci++) if (dist(ci, x, z) < channels[ci].half + 0.2) inChannel = true
-      if (!inChannel && h < waterLevel + 0.012) h = waterLevel + 0.012 + Math.max(0, h - waterLevel) * 0.3
+      if (!inChannel && h < waterLevel + 0.05) h = waterLevel + 0.05 + Math.max(0, h - waterLevel) * 0.3
     }
     return h
   }

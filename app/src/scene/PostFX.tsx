@@ -21,8 +21,8 @@ export function PostFX() {
     const c = new EffectComposer(gl)
     c.addPass(new RenderPass(scene, camera))
     const ao = new GTAOPass(scene, camera, 1, 1)
-    ao.updateGtaoMaterial({ radius: 2.4, distanceExponent: 1.4, thickness: 2, scale: 1.25, samples: 16 })
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 })
+    ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 2, scale: 1.25, samples: 8 })
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 })
     ao.blendIntensity = 1
     c.addPass(ao)
     c.addPass(new OutputPass())

@@ -61,6 +61,10 @@ describe('catalog', async () => {
       expect(credited.has(`app/public/${w.art}`)).toBe(true)
     }
     for (const f of fs.readdirSync(path.join(root, 'app/public/art'))) expect(credited.has(`app/public/art/${f}`)).toBe(true)
+    // pipeline models (pipeline/normalize_assets.py) need a credit too
+    const models = path.join(root, 'app/public/assets/models')
+    if (fs.existsSync(models))
+      for (const f of fs.readdirSync(models)) if (f.endsWith('.glb')) expect(credited.has(`app/public/assets/models/${f}`)).toBe(true)
   })
 })
 

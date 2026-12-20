@@ -1,12 +1,13 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
-import { distToPolyline, fbm, riverPath, type HeightFn } from '../engine/terrain'
+import { distToPolyline, fbm, RELIEF_X, riverPath, type HeightFn } from '../engine/terrain'
 import { hash } from '../engine/formation'
 import { pbr, worldBox } from './textures'
+import { ModelOr, type Instance } from './InstancedModel'
 
 /* ------------------------------------------------------------------ */
 /* Terrain: PBR splatting — grass and rock/earth sets (colour, normal,  */
@@ -14,20 +15,20 @@ import { pbr, worldBox } from './textures'
 /* palette survives as a gentle hue tint                               */
 /* ------------------------------------------------------------------ */
 
-const SAND = new THREE.Color('#9f8c69') // wet silt on the river banks
-const FIELD = new THREE.Color('#a9a873')
-const GRASS = new THREE.Color('#8f9a63')
+const SAND = new THREE.Color('#8c7d63') // wet mud and silt on the river banks
+const FIELD = new THREE.Color('#a3a56e')
+const GRASS = new THREE.Color('#7f925a')
 const FOREST_FLOOR = new THREE.Color('#6f7a50')
-const ROCK = new THREE.Color('#8b7d66')
-const EARTH = new THREE.Color('#a48d68')
+const ROCK = new THREE.Color('#827b6e')
+const EARTH = new THREE.Color('#8f7a5a')
 
 export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }) {
+  const real = !!battle.terrain.dem
   const geom = useMemo(() => {
     const [w, d] = battle.meta.mapSize
-    // true-scale relief: heights in metres/100, so the thresholds below shrink with it
-    const real = !!battle.terrain.dem
-    const V = real ? 0.1 : 1 // vertical: band heights
-    const S = real ? 0.35 : 1 // slopes are gentler at true scale
+    // real relief: metres/100 × RELIEF_X, so the height bands scale with it
+    const V = real ? 0.1 * RELIEF_X : 1 // vertical: band heights
+    const S = real ? 0.9 : 1 // slope thresholds
     const g = new THREE.PlaneGeometry(w, d, real ? 520 : 240, real ? 520 : 240)
     g.rotateX(-Math.PI / 2)
     const pos = g.attributes.position
@@ -46,8 +47,8 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
       const slope = 1 - nrm.getY(i) // 0 flat .. 1 vertical
       const n1 = fbm(x * 0.045, z * 0.045)
       const n2 = fbm(x * 0.21 + 7, z * 0.21 - 3, 3)
+      const sandTop = real ? 0.14 : 0.45
       // base by height: banks -> fields -> grass -> wooded hills
-      const sandTop = real ? 0.03 : 0.45
       if (rel < sandTop) c.copy(SAND)
       else if (rel < 2.2 * V) c.copy(FIELD).lerp(GRASS, THREE.MathUtils.clamp(0.5 + n1, 0, 1))
       else c.copy(GRASS).lerp(FOREST_FLOOR, THREE.MathUtils.clamp((rel - 2.2 * V) / (6 * V) + n1 * 0.5, 0, 1))
@@ -68,7 +69,8 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
     return g
   }, [battle, height])
 
-  const material = useMemo(() => splatMaterial(battle.meta.mapSize[0] / 7), [battle])
+  // world-space tiling: one texture repeat per ~2.6 units (260 m) with a DEM, a second, larger-scale sample hides the repeat
+  const material = useMemo(() => splatMaterial(battle.meta.mapSize[0] / (real ? 2.6 : 7)), [battle, real])
   return (
     <>
       <mesh geometry={geom} material={material} receiveShadow />
@@ -93,16 +95,25 @@ function splatMaterial(repeat: number) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D rockRough;\nvarying float vSplat;')
       .replace(
+        '#include <map_pars_fragment>',
+        `#include <map_pars_fragment>
+        // anti-tiling: each set is read at its own scale and at a rotated, ~3.4x larger scale, and the two
+        // are blended by a slow sine field, so no repeat lines up across the map
+        vec2 farUv(vec2 uv) { return mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.29 + vec2(0.37, 0.11); }
+        float macroMix(vec2 uv) { return 0.5 + 0.35 * sin(uv.x * 0.41 + 1.3 * sin(uv.y * 0.23)) * sin(uv.y * 0.37 + 0.7); }
+        vec4 tex2(sampler2D t, vec2 uv) { return mix(texture2D(t, uv), texture2D(t, farUv(uv)), macroMix(uv)); }`,
+      )
+      .replace(
         'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
-        'vec4 sampledDiffuseColor = mix( texture2D( map, vMapUv ), texture2D( rockMap, vMapUv ), vSplat );',
+        'vec4 sampledDiffuseColor = mix( tex2( map, vMapUv ), tex2( rockMap, vMapUv ), vSplat );',
       )
       .replace(
         'vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );',
-        'vec4 texelRoughness = mix( texture2D( roughnessMap, vRoughnessMapUv ), texture2D( rockRough, vRoughnessMapUv ), vSplat );',
+        'vec4 texelRoughness = mix( tex2( roughnessMap, vRoughnessMapUv ), tex2( rockRough, vRoughnessMapUv ), vSplat );',
       )
       .replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-        'vec3 mapN = mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( rockNormal, vNormalMapUv ).xyz, vSplat ) * 2.0 - 1.0;',
+        'vec3 mapN = mix( tex2( normalMap, vNormalMapUv ).xyz, tex2( rockNormal, vNormalMapUv ).xyz, vSplat ) * 2.0 - 1.0;',
       )
   }
   return m
@@ -113,7 +124,7 @@ function splatMaterial(repeat: number) {
 /* ------------------------------------------------------------------ */
 
 /** Sun direction shared by the key light and the water's specular glint (see BattleView). */
-export const SUN_POSITION: [number, number, number] = [-150, 105, 110]
+export const SUN_POSITION: [number, number, number] = [-130, 98, 130] // ~28° golden-hour elevation
 
 const WATER_VERT = /* glsl */ `
 #include <common>
@@ -146,6 +157,12 @@ uniform vec3 uShallow;
 uniform vec3 uSkyHorizon;
 uniform vec3 uSkyZenith;
 uniform vec2 uFlow;
+uniform float uScale;   // ripple frequency (diorama: fine, dense ripples)
+uniform float uBump;    // ripple normal strength
+uniform float uReflect; // cap on sky reflection
+uniform float uGlint;   // sun glitter strength
+uniform float uFoam;
+uniform float uEdgeAlpha;
 varying vec3 vWorld;
 varying vec2 vMapUv;
 
@@ -155,10 +172,10 @@ void main() {
   #include <logdepthbuf_fragment>
   vec2 p = vWorld.xz;
   // three octaves drifting downstream at different speeds and angles
-  vec4 a = ripple(p * 0.085 + uFlow * uTime * 0.020);
-  vec4 b = ripple(p * 0.19 + vec2(-uFlow.y, uFlow.x) * uTime * 0.013 + uFlow * uTime * 0.03);
-  vec4 c = ripple(p * 0.023 - uFlow * uTime * 0.006);
-  vec3 n = normalize(vec3(a.x * 0.3 + b.x * 0.2 + c.x * 0.45, 1.0, a.y * 0.3 + b.y * 0.2 + c.y * 0.45));
+  vec4 a = ripple(p * uScale * 0.085 + uFlow * uTime * 0.020);
+  vec4 b = ripple(p * uScale * 0.19 + vec2(-uFlow.y, uFlow.x) * uTime * 0.013 + uFlow * uTime * 0.03);
+  vec4 c = ripple(p * uScale * 0.023 - uFlow * uTime * 0.006);
+  vec3 n = normalize(vec3((a.x * 0.3 + b.x * 0.2 + c.x * 0.45) * uBump, 1.0, (a.y * 0.3 + b.y * 0.2 + c.y * 0.45) * uBump));
   float wave = a.w * 0.5 + b.w * 0.25 + c.w * 0.5; // 0..1.25
 
   float depth = texture2D(uDepth, vMapUv).r; // 0 at the waterline .. 1 deep
@@ -174,19 +191,20 @@ void main() {
   // sky reflection: horizon haze at grazing angles, zenith overhead
   vec3 R = reflect(-V, n);
   vec3 sky = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.55, R.y));
-  vec3 col = mix(body, sky, clamp(fres * 0.7, 0.0, 0.55));
+  vec3 col = mix(body, sky, clamp(fres * 0.7, 0.0, uReflect));
 
   // sun: a broad sheen plus tight glitter on the ripple facets
   float sd = max(dot(R, uSunDir), 0.0);
-  col += uSunColor * (pow(sd, 60.0) * 0.35 + pow(sd, 900.0) * 6.0);
+  col += uSunColor * (pow(sd, 60.0) * 0.35 + pow(sd, 900.0) * 6.0) * uGlint;
 
   // foam: whitecaps on the highest crests, and a broken line along the shore
   float crest = smoothstep(1.1, 1.24, wave + 0.08 * b.w) * 0.6;
   float shore = (1.0 - smoothstep(0.0, 0.05, depth)) * smoothstep(0.5, 0.8, a.w + 0.3 * b.w) * smoothstep(0.0, 0.015, depth);
-  float foam = clamp(crest + shore * 0.7, 0.0, 1.0);
+  float foam = clamp(crest + shore * 0.7, 0.0, 1.0) * uFoam;
   col = mix(col, vec3(0.93, 0.93, 0.89), foam);
 
-  gl_FragColor = vec4(col, 1.0);
+  // soft shoreline: a little translucent at the edge so the muddy bank shows through
+  gl_FragColor = vec4(col, mix(uEdgeAlpha, 1.0, smoothstep(0.0, 0.35, depth)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -203,7 +221,7 @@ function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
       for (let i = 0; i < N; i++) {
         const x = ((i + 0.5) / N - 0.5) * w
         const z = ((j + 0.5) / N - 0.5) * d
-        const v = Math.max(0, Math.min(1, (wl - height(x, z)) / (battle.terrain.dem ? 0.055 : 1.1)))
+        const v = Math.max(0, Math.min(1, (wl - height(x, z)) / (battle.terrain.dem ? 0.27 : 1.1)))
         dd.set([v * 255, 0, 0, 255], (j * N + i) * 4)
       }
     const depthTex = new THREE.DataTexture(dd, N, N, THREE.RGBAFormat)
@@ -212,10 +230,12 @@ function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
     // flow direction: along the river's overall course
     const r = battle.terrain.river
     const flow = new THREE.Vector2(r[r.length - 1][0] - r[0][0], r[r.length - 1][1] - r[0][1]).normalize()
+    const dio = !!battle.terrain.dem
     const mat = new THREE.ShaderMaterial({
       vertexShader: WATER_VERT,
       fragmentShader: WATER_FRAG,
       fog: true,
+      transparent: dio,
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
         {
@@ -225,11 +245,18 @@ function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
           uSize: { value: new THREE.Vector2(w, d) },
           uSunDir: { value: new THREE.Vector3(...SUN_POSITION).normalize() },
           uSunColor: { value: new THREE.Color('#fff0d6') },
-          uDeep: { value: new THREE.Color('#2f4a46') },
-          uShallow: { value: new THREE.Color('#6a8073') },
-          uSkyHorizon: { value: new THREE.Color('#c8ccbe') },
-          uSkyZenith: { value: new THREE.Color('#8fa6ae') },
+          // with a DEM: a deep, slightly turbid teal-brown river, fine ripples, a clamped sky reflection
+          uDeep: { value: new THREE.Color(dio ? '#2a4448' : '#2f4a46') },
+          uShallow: { value: new THREE.Color(dio ? '#5b6a5a' : '#6a8073') },
+          uSkyHorizon: { value: new THREE.Color(dio ? '#b9b8a6' : '#c8ccbe') },
+          uSkyZenith: { value: new THREE.Color(dio ? '#7e959b' : '#8fa6ae') },
           uFlow: { value: flow },
+          uScale: { value: dio ? 3 : 1 },
+          uBump: { value: dio ? 0.6 : 1 },
+          uReflect: { value: dio ? 0.3 : 0.55 },
+          uGlint: { value: dio ? 0.35 : 1 },
+          uFoam: { value: dio ? 0.35 : 1 },
+          uEdgeAlpha: { value: dio ? 0.6 : 1 },
         },
       ]),
     })
@@ -307,6 +334,7 @@ function rippleNormals() {
 export function Forest({ battle, height }: { battle: Battle; height: HeightFn }) {
   const lower = useRef<THREE.InstancedMesh>(null!)
   const upper = useRef<THREE.InstancedMesh>(null!)
+  const dio = !!battle.terrain.dem
   const trees = useMemo(() => {
     const [w, d] = battle.meta.mapSize
     const wl = battle.terrain.waterLevel
@@ -316,41 +344,42 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
     // true scale: many small trees (10–20 m); the old map: few big ones
     const real = !!battle.terrain.dem
     const e = detailScale(battle)
-    const V = real ? 0.1 : 1
+    const V = real ? 0.1 * RELIEF_X : 1
     const keepOut: [number, number, number][] = []
-    for (const s of battle.structures) keepOut.push([s.pos[0], s.pos[1], Math.hypot(s.size[0], s.size[1]) / 2 + (s.kind === 'city' ? (real ? 1.5 : 14) : real ? 0.8 : 6)])
-    for (const p of battle.phases) for (const u of p.units) keepOut.push([u.pos[0], u.pos[1], real ? 2 : 9])
+    for (const s of battle.structures) keepOut.push([s.pos[0], s.pos[1], Math.hypot(s.size[0], s.size[1]) / 2 + (s.kind === 'city' ? (real ? 2.5 : 14) : real ? 1.2 : 6)])
+    for (const p of battle.phases) for (const u of p.units) keepOut.push([u.pos[0], u.pos[1], real ? 3 : 9])
     const out: [number, number, number, number][] = []
-    const want = real ? 45000 : 1800
-    const bank = real ? 1.6 : 9
+    const want = real ? 2200 : 1800
+    const bank = real ? 2.6 : 9
     for (let i = 0; i < want * 6 && out.length < want; i++) {
       const x = (hash(i * 1.37 + 0.11) * 0.96) * w
       const z = (hash(i * 2.91 + 5.3) * 0.96) * d
       if (distToPolyline(x, z, river) < half + bank) continue
       if (keepOut.some(([kx, kz, r]) => (x - kx) ** 2 + (z - kz) ** 2 < r * r)) continue
-      if (battle.supplyRoutes.some((r) => r.kind !== 'river' && distToPolyline(x, z, r.path) < (real ? 0.3 : 3))) continue
+      if (battle.supplyRoutes.some((r) => r.kind !== 'river' && distToPolyline(x, z, r.path) < (real ? 0.8 : 3))) continue
       const h = height(x, z)
       const rel = h - wl
-      if (real && rel < 0.03) continue // shoals and flood plain
+      if (real && rel < 0.15) continue // shoals and flood plain
       // woods favour the hills and form clumps (fBm), with sparse trees on the plain
       const clump = fbm(x * 0.06 + 11, z * 0.06 - 4)
       const p = THREE.MathUtils.clamp((rel - 1.5 * V) / (5 * V), 0, 1) * 0.85 + Math.max(0, clump) * 0.9 - (real ? 0.3 : 0.15)
       if (hash(i * 9.1 + 2.2) + 0.5 > p) continue
-      out.push([x, h, z, (0.75 + (hash(i * 4.3) + 0.5) * 0.7) * e])
+      out.push([x, h, z, (0.7 + (hash(i * 4.3) + 0.5) * 0.7) * e])
     }
     return out
   }, [battle, height])
 
   useLayoutEffect(() => {
+    if (!lower.current || !upper.current) return // the pipeline's tree model is drawn instead
     const m = new THREE.Matrix4()
     const c = new THREE.Color()
     trees.forEach(([x, y, z, s], i) => {
-      m.makeScale(s, s * (0.9 + hash(i * 3.3) * 0.25), s).setPosition(x, y, z)
+      m.makeRotationY((hash(i * 6.1) + 0.5) * Math.PI * 2).scale(new THREE.Vector3(s, s * (0.9 + hash(i * 3.3) * 0.25), s)).setPosition(x, y, z)
       lower.current.setMatrixAt(i, m)
       upper.current.setMatrixAt(i, m)
-      c.set('#3f5a3a').offsetHSL(hash(i * 1.9) * 0.02, 0, hash(i * 7.1) * 0.05)
+      c.set(dio ? '#5a4632' : '#3f5a3a').offsetHSL(hash(i * 1.9) * 0.02, 0, hash(i * 7.1) * 0.05)
       lower.current.setColorAt(i, c)
-      c.set('#58734a').offsetHSL(0, 0, hash(i * 5.7) * 0.05)
+      c.set(dio ? (hash(i * 2.3) > 0.15 ? '#5b6f3e' : '#3f5a3c') : '#58734a').offsetHSL(hash(i * 8.3) * 0.03, 0, hash(i * 5.7) * 0.06)
       upper.current.setColorAt(i, c)
     })
     for (const r of [lower, upper]) {
@@ -358,19 +387,40 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
       if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true
       r.current.computeBoundingSphere()
     }
-  }, [trees])
+  }, [trees, dio])
 
-  const lowerGeo = useMemo(() => new THREE.ConeGeometry(0.95, 1.8, 7).translate(0, 1.15, 0), [])
-  const upperGeo = useMemo(() => new THREE.ConeGeometry(0.62, 1.4, 7).translate(0, 2.2, 0), [])
+  // with a DEM: broadleaf trees (a trunk and a faceted round crown, olive to pine green); otherwise two-tier conifers
+  const lowerGeo = useMemo(() => (dio ? new THREE.CylinderGeometry(0.12, 0.16, 1.2, 6).translate(0, 0.6, 0) : new THREE.ConeGeometry(0.95, 1.8, 7).translate(0, 1.15, 0)), [dio])
+  const upperGeo = useMemo(() => (dio ? new THREE.IcosahedronGeometry(0.95, 1).scale(1, 1.1, 1).translate(0, 1.75, 0) : new THREE.ConeGeometry(0.62, 1.4, 7).translate(0, 2.2, 0)), [dio])
+  // a pipeline pine (tree_pine.glb) when there is one: same places and sizes (the procedural tree
+  // is ~2.8 units tall at scale 1), random turn, a slight olive-to-pine tint per tree
+  const modelTrees = useCallback(
+    (info: { height: number }): Instance[] =>
+      trees.map(([x, y, z, s], i) => ({
+        x,
+        y,
+        z,
+        rot: (hash(i * 6.1) + 0.5) * Math.PI * 2,
+        scale: (s * 2.8) / info.height,
+        tint: new THREE.Color(1, 1, 1).lerp(new THREE.Color(hash(i * 2.3) > 0.15 ? '#c9d6a8' : '#a9c2a0'), 0.5).offsetHSL(0, 0, hash(i * 5.7) * 0.05),
+      })),
+    [trees],
+  )
   return (
-    <>
-      <instancedMesh ref={lower} args={[lowerGeo, undefined, trees.length]} castShadow receiveShadow>
-        <meshStandardMaterial roughness={0.9} flatShading />
-      </instancedMesh>
-      <instancedMesh ref={upper} args={[upperGeo, undefined, trees.length]} castShadow>
-        <meshStandardMaterial roughness={0.9} flatShading />
-      </instancedMesh>
-    </>
+    <ModelOr
+      name="tree_pine"
+      instances={modelTrees}
+      fallback={
+        <>
+          <instancedMesh ref={lower} args={[lowerGeo, undefined, trees.length]} castShadow receiveShadow>
+            <meshStandardMaterial roughness={0.9} flatShading />
+          </instancedMesh>
+          <instancedMesh ref={upper} args={[upperGeo, undefined, trees.length]} castShadow>
+            <meshStandardMaterial roughness={0.9} flatShading />
+          </instancedMesh>
+        </>
+      }
+    />
   )
 }
 
@@ -379,7 +429,7 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
 /* ------------------------------------------------------------------ */
 
 const WALL = '#b7b0a2' // tint over the greyscale brick texture (Song grey brick)
-const ROOF = '#7a7771' // tint over the greyscale tile texture (grey tile)
+const ROOF = '#5d5a56' // tint over the greyscale tile texture (dark grey Song tile)
 const BRICK_TILE = 1.6 // world units per brick texture repeat
 
 /** Shared PBR materials for masonry and roofs. */
@@ -390,7 +440,7 @@ function useMasonry() {
     return { brick, tile }
   }, [])
 }
-const PLASTER = '#ddd2ba'
+const PLASTER = '#c9bea6' // lime plaster, weathered
 
 export function Structures({ battle, height, phase }: { battle: Battle; height: HeightFn; phase: Phase | undefined }) {
   const { l } = useT()
@@ -402,12 +452,12 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
         const y = Math.max(height(s.pos[0], s.pos[1]), battle.terrain.waterLevel)
         return (
           <group key={s.id} position={[s.pos[0], y, s.pos[1]]} rotation-y={(-s.rotation * Math.PI) / 180}>
-            {s.kind === 'city' && <City w={s.size[0]} d={s.size[1]} seed={s.id.length * 7.3} outline={s.outline as P2[] | undefined} e={detailScale(battle)} />}
+            {s.kind === 'city' && <City w={s.size[0]} d={s.size[1]} seed={s.id.length * 7.3} outline={s.outline as P2[] | undefined} gateSpec={s.gates as GateSpec[] | undefined} walls={s.walls as P2[][]} e={detailScale(battle)} />}
             {s.kind === 'fort' && <Fort w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
-            {s.kind === 'bridge' && <Bridge w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
+            {s.kind === 'bridge' && <Bridge w={s.size[0]} d={s.size[1]} e={detailScale(battle)} stakes={s.barrier} />}
             {s.kind !== 'bridge' && (
               <Html
-                position={[0, 0.5, (s.kind === 'city' ? s.size[1] / 2 : s.size[1] / 2) + 3.2]}
+                position={s.kind === 'city' ? [0, 2.2, 0] : [0, 0.5, s.size[1] / 2 + 3.2]}
                 center
                 className={`map-label${s.kind === 'city' ? ' city' : ''}`}
                 zIndexRange={[10, 0]}
@@ -426,9 +476,9 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
  *  (甕城), a cross of main streets and instanced tiled-roof houses in the blocks between. */
 /** City wall height in map units at the old exaggerated scale; real-relief battles use it × DETAIL_REAL. */
 export const CITY_WALL_H = 1.6
-/** Size of buildings, trees and figures relative to the old exaggerated (~15×) map scale, at true scale. */
-export const DETAIL_REAL = 1 / 15
-/** Component scale for a battle: true size with a real-relief DEM, the old exaggerated size without. */
+/** DEM battles: buildings, trees and figures at a heroic RTS scale, ~4.5× true size (readability over scale). */
+export const DETAIL_REAL = 0.3
+/** Component scale for a battle: heroic scale with a DEM, the old exaggerated size without. */
 export const detailScale = (b: Battle) => (b.terrain.dem ? DETAIL_REAL : 1)
 /** Wall-walk height for garrisons. */
 export const wallHeight = (b: Battle) => CITY_WALL_H * detailScale(b)
@@ -452,7 +502,9 @@ const ringDist = (x: number, z: number, poly: P2[]) => distToPolyline(x, z, [...
  * (馬面), smaller corner towers, a gatehouse with barbican (甕城) on the edge facing each
  * cardinal direction, earth streets from the centre to the gates, and packed housing.
  */
-function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: number; outline?: P2[]; e?: number }) {
+type GateSpec = { at: P2; barbican: boolean }
+
+function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number; d: number; seed: number; outline?: P2[]; gateSpec?: GateSpec[]; walls?: P2[][]; e?: number }) {
   const t = 0.8 * e // wall thickness
   const h = CITY_WALL_H * e
   const real = e < 1
@@ -483,18 +535,41 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
       if (nx * (mx - cx) + nz * (mz - cz) < 0) [nx, nz] = [-nx, -nz]
       return { a, b, len, ux, uz, mx, mz, nx, nz, rot: -Math.atan2(uz, ux) }
     })
-    // one gate per cardinal side: the edge whose outward normal points most that way
-    const gates = (
-      [
-        [0, -1],
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-      ] as P2[]
-    ).map(([gx, gz]) => {
-      const e = edges.reduce((best, e) => (e.nx * gx + e.nz * gz > best.nx * gx + best.nz * gz ? e : best))
-      return { x: e.mx, z: e.mz, rot: Math.atan2(-e.nx, -e.nz), e }
-    })
+    // gates: as given (snapped onto the nearest wall), else one per cardinal side at the middle of
+    // the edge whose outward normal points most that way
+    const gates = gateSpec
+      ? gateSpec.map((g) => {
+          let best = { d: Infinity, x: 0, z: 0, e: edges[0] }
+          for (const e of edges) {
+            const t = Math.max(0.05, Math.min(0.95, ((g.at[0] - e.a[0]) * e.ux + (g.at[1] - e.a[1]) * e.uz) / e.len))
+            const x = e.a[0] + e.ux * e.len * t
+            const z = e.a[1] + e.uz * e.len * t
+            const dd = Math.hypot(g.at[0] - x, g.at[1] - z)
+            if (dd < best.d) best = { d: dd, x, z, e }
+          }
+          return { x: best.x, z: best.z, rot: Math.atan2(-best.e.nx, -best.e.nz), e: best.e, barbican: g.barbican }
+        })
+      : (
+          [
+            [0, -1],
+            [1, 0],
+            [0, 1],
+            [-1, 0],
+          ] as P2[]
+        ).map(([gx, gz]) => {
+          const e = edges.reduce((best, e) => (e.nx * gx + e.nz * gz > best.nx * gx + best.nz * gz ? e : best))
+          return { x: e.mx, z: e.mz, rot: Math.atan2(-e.nx, -e.nz), e, barbican: true }
+        })
+    // extra walls (wing walls to the river, an inner citadel): plain crenellated runs with end towers
+    const extra = walls.flatMap((line) =>
+      line.slice(0, -1).map((a, i) => {
+        const b = line[i + 1]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        const ux = (b[0] - a[0]) / len
+        const uz = (b[1] - a[1]) / len
+        return { a, b, len, ux, uz, mx: (a[0] + b[0]) / 2, mz: (a[1] + b[1]) / 2, nx: uz, nz: -ux, rot: -Math.atan2(uz, ux) }
+      }),
+    )
     // wall towers (馬面) every ~5 units (true scale: ~90 m), clear of the corners and gates
     const bastions: { x: number; z: number; rot: number }[] = []
     const spacing = real ? 0.9 : 5
@@ -516,6 +591,7 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
       for (let z = cz - d; z <= cz + d; z += cell) {
         if (!inside(x, z, poly) || ringDist(x, z, poly) < 2.4 * ek) continue
         if (streets.some((sg) => distToPolyline(x, z, sg) < 1.25 * ek)) continue
+        if (walls.some((line) => distToPolyline(x, z, line) < 1.6 * ek)) continue
         const k = x * 3.7 + z * 1.3 + seed
         if (hash(k) > 0.3) continue // courtyards and gardens
         houses.push({
@@ -536,9 +612,9 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
       const len = Math.hypot(bx - ax, bz - az)
       return { x: (ax + bx) / 2, z: (az + bz) / 2, len, rot: -Math.atan2(bz - az, bx - ax) }
     })
-    return { poly, edges, gates, bastions, houses, ground, roads }
-  }, [w, d, seed, outline, ek, real])
-  const { edges, gates, bastions, houses, ground, roads } = plan
+    return { poly, edges, gates, bastions, houses, ground, roads, extra }
+  }, [w, d, seed, outline, gateSpec, walls, ek, real])
+  const { edges, gates, bastions, houses, ground, roads, extra } = plan
   const gateScale = real ? e : Math.min(1, Math.min(w, d) / 15) // small towns get smaller gatehouses
 
   const earth = useMemo(() => {
@@ -551,6 +627,7 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const c = new THREE.Color()
+    if (!houseBody.current || !houseRoof.current) return // the pipeline's house model is drawn instead
     houses.forEach((hs, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hs.rot)
       m.compose(new THREE.Vector3(hs.x, 0, hs.z), q, new THREE.Vector3(hs.sx * e, e, hs.sz * e))
@@ -569,10 +646,23 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
     }
   }, [houses])
 
+  const modelHouses = useCallback(
+    (info: { footprint: [number, number] }): Instance[] =>
+      houses.map((hs, i) => ({
+        x: hs.x,
+        y: 0,
+        z: hs.z,
+        rot: hs.rot,
+        // the model's footprint is its roof (eaves included): fit it to the procedural roof, 1.25 x 1.05 per unit of lot
+        scale: Math.min((hs.sx * e * 1.25) / info.footprint[0], (hs.sz * e * 1.05) / info.footprint[1]),
+        tint: new THREE.Color(1, 1, 1).offsetHSL(0, 0, hash(i * 2.7) * 0.06 - 0.03),
+      })),
+    [houses, e],
+  )
   const bodyGeo = useMemo(() => new THREE.BoxGeometry(1.05, 0.55, 0.85).translate(0, 0.275, 0), [])
   const roofGeo = useMemo(() => gableRoof(1.25, 1.05, 0.45).translate(0, 0.55, 0), [])
-  const crenel = useMemo(() => crenellations(edges, h, e), [edges, h, e])
-  const wallGeos = useMemo(() => edges.map((ed) => worldBox(ed.len + t, h, t, BRICK_TILE * ek)), [edges, h, t, ek])
+  const crenel = useMemo(() => crenellations([...edges, ...extra], h, e), [edges, extra, h, e])
+  const wallGeos = useMemo(() => [...edges, ...extra].map((ed) => worldBox(ed.len + t, h, t, BRICK_TILE * ek)), [edges, extra, h, t, ek])
   const towerGeo = useMemo(() => worldBox(1.7, 2.3, 1.7, BRICK_TILE), [])
   const bastionGeo = useMemo(() => worldBox(1.0 * e, h + 0.15 * e, 1.1 * e, BRICK_TILE * e), [h, e])
   const gateGeo = useMemo(() => worldBox(2.8, 2.1, 1.5, BRICK_TILE), [])
@@ -590,9 +680,18 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
           <planeGeometry args={[r.len, 1.6 * e]} />
         </mesh>
       ))}
-      {edges.map((e, i) => (
+      {[...edges, ...extra].map((e, i) => (
         <mesh key={i} position={[e.mx, h / 2, e.mz]} rotation-y={e.rot} geometry={wallGeos[i]} material={mat.brick} castShadow receiveShadow />
       ))}
+      {/* towers where the extra walls end or turn */}
+      {walls.flatMap((line, li) =>
+        line.map((p, i) => (
+          <group key={`${li}-${i}`} position={[p[0], 0, p[1]]} scale={ek * 0.8}>
+            <mesh position-y={1.15} geometry={towerGeo} material={mat.brick} castShadow receiveShadow />
+            <Pavilion y={2.3} size={1.45} tile={mat.tile} />
+          </group>
+        )),
+      )}
       <mesh geometry={crenel} material={mat.brick} castShadow />
       {bastions.map((b, i) => (
         <mesh key={i} position={[b.x, (h + 0.15 * e) / 2, b.z]} rotation-y={b.rot} geometry={bastionGeo} material={mat.brick} castShadow receiveShadow />
@@ -609,15 +708,28 @@ function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: numb
         <group key={i} position={[g.x, 0, g.z]} rotation-y={g.rot} scale={gateScale}>
           <mesh position-y={1.05} geometry={gateGeo} material={mat.brick} castShadow receiveShadow />
           <Pavilion y={2.1} size={2.3} tiers={2} tile={mat.tile} />
-          <mesh position={[0, 0.65, -2.6]} geometry={barbicanGeos[0]} material={mat.brick} castShadow receiveShadow />
-          <mesh position={[-1.7, 0.65, -1.6]} geometry={barbicanGeos[1]} material={mat.brick} castShadow receiveShadow />
-          <mesh position={[1.7, 0.65, -1.6]} geometry={barbicanGeos[1]} material={mat.brick} castShadow receiveShadow />
+          {g.barbican && (
+            <>
+              <mesh position={[0, 0.65, -2.6]} geometry={barbicanGeos[0]} material={mat.brick} castShadow receiveShadow />
+              <mesh position={[-1.7, 0.65, -1.6]} geometry={barbicanGeos[1]} material={mat.brick} castShadow receiveShadow />
+              <mesh position={[1.7, 0.65, -1.6]} geometry={barbicanGeos[1]} material={mat.brick} castShadow receiveShadow />
+            </>
+          )}
         </group>
       ))}
+      {/* houses: the pipeline's Song house (house_song.glb) fitted to each lot, else the procedural ones */}
+      <ModelOr
+        name="house_song"
+        instances={modelHouses}
+        fallback={
+          <>
       <instancedMesh ref={houseBody} args={[bodyGeo, undefined, Math.max(1, houses.length)]} castShadow receiveShadow>
         <meshStandardMaterial roughness={0.9} />
       </instancedMesh>
       <instancedMesh ref={houseRoof} args={[roofGeo, mat.tile, Math.max(1, houses.length)]} castShadow receiveShadow />
+          </>
+        }
+      />
     </group>
   )
 }
@@ -780,24 +892,61 @@ function Fort({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
 }
 
 /** A floating bridge of boats under a plank deck; at true scale an ~8 m deck on 12 m pontoons. */
-function Bridge({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
-  const real = e < 1
-  const deckW = real ? 0.08 : w * 0.6
-  const boatLen = real ? 0.13 : w - 0.6
-  const step = real ? 0.075 : 1.3
+/**
+ * The floating bridge (浮梁) between two cities: a plank deck on moored boats. With `stakes`, the
+ * barrier of 元史 阿朮傳 too: "植木江中，聯以鐵鎖，中造浮梁" — rows of stakes driven into the river
+ * either side of the bridge, linked by iron chains.
+ */
+function Bridge({ w, d, e = 1, stakes = false }: { w: number; d: number; e?: number; stakes?: boolean }) {
+  const k = e < 1 ? e / 0.3 : 1 // heroic scale with a DEM
+  const deckW = e < 1 ? 0.32 * k : w * 0.6
+  const boatLen = e < 1 ? 0.5 * k : w - 0.6
+  const step = e < 1 ? 0.3 * k : 1.3
   const boats = Math.floor(d / step)
+  const stake = useRef<THREE.InstancedMesh>(null!)
+  const rows = stakes ? [-w / 2 + 0.15, w / 2 - 0.15] : []
+  const per = Math.floor(d / (0.32 * k))
+  useLayoutEffect(() => {
+    if (!stake.current) return
+    const m = new THREE.Matrix4()
+    let n = 0
+    for (const x of rows)
+      for (let i = 0; i <= per; i++) {
+        const z = -d / 2 + (i / per) * d
+        m.makeRotationZ(hash(i * 3.1 + x) * 0.15).setPosition(x + hash(i * 7.7 + x) * 0.05 * k, 0, z)
+        stake.current.setMatrixAt(n++, m)
+      }
+    stake.current.count = n
+    stake.current.instanceMatrix.needsUpdate = true
+    stake.current.computeBoundingSphere()
+  }, [rows.length, per, d, k])
   return (
-    <group position-y={real ? 0.004 : 0.05}>
-      <mesh position-y={real ? 0.022 : 0.35} castShadow receiveShadow>
-        <boxGeometry args={[deckW, real ? 0.006 : 0.12, d]} />
+    <group position-y={e < 1 ? 0.01 : 0.05}>
+      <mesh position-y={e < 1 ? 0.09 * k : 0.35} castShadow receiveShadow>
+        <boxGeometry args={[deckW, e < 1 ? 0.03 * k : 0.12, d]} />
         <meshStandardMaterial color="#8a6a45" roughness={0.9} />
       </mesh>
       {Array.from({ length: boats }, (_, i) => (
-        <mesh key={i} position={[0, real ? 0.008 : 0.12, -d / 2 + step / 2 + i * step]} rotation-z={Math.PI / 2} castShadow>
-          <capsuleGeometry args={[real ? 0.018 : 0.3, boatLen, 2, 6]} />
+        <mesh key={i} position={[0, e < 1 ? 0.03 * k : 0.12, -d / 2 + step / 2 + i * step]} rotation-z={Math.PI / 2} castShadow>
+          <capsuleGeometry args={[e < 1 ? 0.07 * k : 0.3, boatLen, 2, 6]} />
           <meshStandardMaterial color="#5e4630" roughness={0.9} />
         </mesh>
       ))}
+      {stakes && (
+        <>
+          <instancedMesh ref={stake} args={[undefined, undefined, rows.length * (per + 1)]} castShadow>
+            <cylinderGeometry args={[0.025 * k, 0.035 * k, 0.5 * k, 5]} />
+            <meshStandardMaterial color="#4a3826" roughness={0.95} />
+          </instancedMesh>
+          {/* iron chains slung along the stake heads */}
+          {rows.map((x) => (
+            <mesh key={x} position={[x, 0.2 * k, 0]}>
+              <boxGeometry args={[0.012 * k, 0.012 * k, d]} />
+              <meshStandardMaterial color="#2c2a28" roughness={0.5} metalness={0.7} />
+            </mesh>
+          ))}
+        </>
+      )}
     </group>
   )
 }

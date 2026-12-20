@@ -91,6 +91,12 @@ const Structure = z.object({
   rotation: z.number().default(0),
   /** Optional wall outline (local coords, clockwise from the NW corner); within `size`. Default: the rectangle. */
   outline: z.array(Vec2).min(3).optional(),
+  /** Gates (local coords, snapped to the nearest wall), each with or without a barbican (甕城). Default: one per side. */
+  gates: z.array(z.object({ at: Vec2, barbican: z.boolean().default(true), name: L10n.optional() })).optional(),
+  /** Extra walls (local polylines): wing walls down to a river (雁翅城), an inner citadel, etc. */
+  walls: z.array(z.array(Vec2).min(2)).default([]),
+  /** Bridges: stakes driven into the river either side, linked by iron chains (the 1268–73 襄樊 barrier). */
+  barrier: z.boolean().default(false),
 })
 
 const Faction = z.object({
@@ -99,6 +105,10 @@ const Faction = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   /** Default unit standard for this faction (Mongols: tug; Chinese armies: character banners). */
   standard: z.enum(['char', 'tug']).default('char'),
+  /** Figure models for this side: infantry_<figures>, cavalry_<figures> (default: the faction id). */
+  figures: z.string().optional(),
+  /** Share of an infantry unit's blocks drawn as horsemen (a mixed army, e.g. the Mongol besiegers). */
+  cavalryShare: z.number().min(0).max(1).default(0),
 })
 
 const Person = z.object({

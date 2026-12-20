@@ -19,6 +19,8 @@ fonttools = ">=4.69.1,<5"
 histmaps = { cmd = "python -I tools/maps/prepare_historical_maps.py", description = "Resize public-domain historical map plates (needs data/raw/herrmann)" }
 glyphs = { cmd = "python -I tools/fonts/build_banner_glyphs.py", description = "Extract period-script banner glyph outlines (needs data/raw/fonts)" }
 textures = { cmd = "python -I tools/textures/prepare_textures.py", description = "Copy Poly Haven CC0 textures into the app (needs data/raw/polyhaven)" }
+make-assets = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P pipeline/make_assets.py", description = "Build the project's own low-poly models in Blender into assets-src/raw (macOS Blender path)" }
+assets = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P pipeline/normalize_assets.py", description = "Normalise raw .glb models in assets-src/raw into app/public/assets/models (macOS Blender path)" }
 dem = { cmd = "python -I tools/terrain/build_battle_dem.py", description = "Build battle heightmaps from Copernicus GLO-30 (needs data/raw/dem)" }
 theatre = { cmd = "python -I tools/map/build_theatre_relief.py", description = "Build high-resolution strategic relief from Terrain Tiles (needs data/raw/terrain)" }
 basemap = { cmd = "python -I tools/map/build_basemap.py", description = "Build map relief + rivers from Natural Earth (needs data/raw/naturalearth)" }

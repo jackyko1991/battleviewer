@@ -1,0 +1,11 @@
+{
+  "cavalry_mongol": {
+    "keep_scale": true
+  },
+  "infantry_mongol": {
+    "keep_scale": true
+  },
+  "infantry_song": {
+    "keep_scale": true
+  }
+}

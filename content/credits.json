@@ -209,6 +209,104 @@
       "source": "https://registry.opendata.aws/copernicus-dem/",
       "license": "Copernicus DEM GLO-30 licence (free use and redistribution with attribution)",
       "changes": "Two 1° tiles mosaicked, reprojected to a local transverse Mercator at 50 m, median-filtered to remove buildings and canopy, stored as decimetres (tools/terrain/build_battle_dem.py)"
+    },
+    {
+      "file": "app/public/assets/models/tree_pine.glb",
+      "title": {
+        "zh": "馬尾松（低多邊形模型）",
+        "en": "Masson pine (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/house_song.glb",
+      "title": {
+        "zh": "南宋民居（低多邊形模型）",
+        "en": "Southern Song town house (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/infantry_song.glb",
+      "title": {
+        "zh": "南宋槍手（低多邊形模型）",
+        "en": "Song spearman (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/infantry_mongol.glb",
+      "title": {
+        "zh": "蒙古步弓手（低多邊形模型）",
+        "en": "Mongol foot archer (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/cavalry_mongol.glb",
+      "title": {
+        "zh": "蒙古騎射手（低多邊形模型）",
+        "en": "Mongol horse archer (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/ship_junk.glb",
+      "title": {
+        "zh": "宋元江上戰船（低多邊形模型）",
+        "en": "Song/Yuan river war junk (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/trebuchet_huihui.glb",
+      "title": {
+        "zh": "回回砲（低多邊形模型）",
+        "en": "Counterweight trebuchet, huihui pao (low-poly model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "license": "CC0 1.0",
+      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
     }
   ]
 }

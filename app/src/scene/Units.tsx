@@ -9,6 +9,7 @@ import { drawChar } from '../ui/banner'
 import { nearestOnPolyline, type HeightFn, riverPath } from '../engine/terrain'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
+import { type Fit, useModelParts } from './InstancedModel'
 
 type Unit = Battle['units'][number]
 type State = Phase['units'][number]['state']
@@ -39,20 +40,42 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     const blockUnit = new Int16Array(Math.max(1, total))
     const ship = new Uint8Array(Math.max(1, total))
     const siege = new Uint8Array(Math.max(1, total))
+    // figure sets: each block's figures are drawn by one model (infantry_<set> or cavalry_<set>)
+    const kinds: string[] = []
+    const kindBlocks: number[][] = []
+    const figKind = new Uint8Array(Math.max(1, total))
+    const figSlot = new Int32Array(Math.max(1, total))
+    const cav = new Uint8Array(Math.max(1, total))
+    const factions = new Map(battle.factions.map((f) => [f.id, f]))
     all.forEach((u, ui) => {
+      const f = factions.get(u.faction)
+      const set = f?.figures ?? u.faction
+      const share = f?.cavalryShare ?? 0
       for (let k = 0; k < count[ui]; k++) {
-        blockUnit[start[ui] + k] = ui
-        ship[start[ui] + k] = u.type === 'ship' ? 1 : 0
-        siege[start[ui] + k] = u.type === 'siege' ? 1 : 0
+        const b = start[ui] + k
+        blockUnit[b] = ui
+        ship[b] = u.type === 'ship' ? 1 : 0
+        siege[b] = u.type === 'siege' ? 1 : 0
+        // a mixed army: spread the horsemen evenly through the unit's blocks
+        const horse = u.type === 'cavalry' || (u.type === 'infantry' && Math.floor((k + 1) * share) > Math.floor(k * share))
+        cav[b] = horse ? 1 : 0
+        const name = `${horse ? 'cavalry' : 'infantry'}_${set}`
+        let ki = kinds.indexOf(name)
+        if (ki < 0) {
+          ki = kinds.push(name) - 1
+          kindBlocks.push([])
+        }
+        figKind[b] = ki
+        figSlot[b] = kindBlocks[ki].push(b) - 1
       }
     })
-    return { start, count, total, blockUnit, ship, siege }
-  }, [all])
+    return { start, count, total, blockUnit, ship, siege, kinds, kindBlocks, figKind, figSlot, cav }
+  }, [all, battle.factions])
 
-  // true-scale battles (real relief): block spacing ~30 m, 1.75 m soldiers, ~25 m warships, ~15 m engines
+  // DEM battles at heroic RTS scale (World DETAIL_REAL): blocks, figures, ships and engines readable from camera height
   const K = useMemo(() => {
     const real = detailScale(battle) < 1
-    return real ? { slot: 0.14, fig: 0.052, ship: 0.12, engine: 0.09, v: 0.1, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
+    return real ? { slot: 0.5, fig: 0.24, ship: 0.55, engine: 0.4, v: 0.45, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
   }, [battle])
   const wallTopH = wallHeight(battle)
   const sim = useMemo(() => {
@@ -76,8 +99,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     }
   }, [layout, all.length])
 
-  const troops = useRef<THREE.InstancedMesh>(null!) // faction-coloured parts (tunic, shield)
-  const gear = useRef<THREE.InstancedMesh>(null!) // fixed-colour parts (head, helmet, legs, spear)
+  // per figure set: [2k] faction-coloured parts (coat, shield), [2k + 1] fixed-colour parts (head, helmet, legs, spear)
+  const figMeshes = useRef<(THREE.InstancedMesh | null)[]>([])
   const engines = useRef<THREE.InstancedMesh>(null!) // counterweight trebuchets
   const hulls = useRef<THREE.InstancedMesh>(null!)
   const sails = useRef<THREE.InstancedMesh>(null!)
@@ -157,7 +180,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           sim.onWall[b] = wallYaw === null ? 0 : 1
           // land troops never stand on the river: a ring slot that falls in the water stays empty
           const wet = u.type !== 'ship' && wallYaw === null && height(tx, tz) < battle.terrain.waterLevel + 0.05 * K.v
-          layoutFigures(sim.figLocal, b, u.type === 'ship' || wet ? 'none' : u.type === 'siege' ? 'crew' : wallYaw !== null ? 'wall' : 'block')
+          layoutFigures(sim.figLocal, b, u.type === 'ship' || wet ? 'none' : u.type === 'siege' ? 'crew' : wallYaw !== null ? 'wall' : layout.cav[b] ? 'cav' : 'block')
           sim.tgt[b * 4] = tx
           sim.tgt[b * 4 + 1] = tz
           // garrisons face outward from the centre; besiegers face inward, towards the walls
@@ -176,11 +199,12 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         sim.tSink[b] = s?.state === 'destroyed' ? 1 : 0
         stateColor(factionColor.get(u.faction) ?? '#888888', s?.state, col)
         hulls.current.setColorAt(b, col)
-        for (let f = 0; f < FIG; f++) troops.current.setColorAt(b * FIG + f, col)
+        const body = figMeshes.current[layout.figKind[b] * 2]
+        if (body) for (let f = 0; f < FIG; f++) body.setColorAt(layout.figSlot[b] * FIG + f, col)
         sim.last[b * 5] = NaN // re-lay its figures
       }
     })
-    for (const r of [troops, hulls]) if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true
+    for (const r of [hulls.current, ...figMeshes.current.filter((_, i) => i % 2 === 0)]) if (r?.instanceColor) r.instanceColor.needsUpdate = true
     if (sim.first) {
       sim.cur.set(sim.tgt)
       sim.unitCur.set(sim.unitTgt)
@@ -198,13 +222,17 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
 
   /** Write the FIG figure matrices of block b (rotation about y, uniform scale) straight into both meshes. */
   const placeFigures = (b: number, bx: number, bz: number, yaw: number, s: number, sink: number, wallTop: number) => {
-    const A = troops.current.instanceMatrix.array as Float32Array
-    const G = gear.current.instanceMatrix.array as Float32Array
+    const body = figMeshes.current[layout.figKind[b] * 2]
+    const kit = figMeshes.current[layout.figKind[b] * 2 + 1]
+    if (!body || !kit) return
+    const A = body.instanceMatrix.array as Float32Array
+    const G = kit.instanceMatrix.array as Float32Array
+    const slot = layout.figSlot[b]
     const c = Math.cos(yaw)
     const si = Math.sin(yaw)
     for (let f = 0; f < FIG; f++) {
       const j = (b * FIG + f) * 4
-      const o = (b * FIG + f) * 16
+      const o = (slot * FIG + f) * 16
       const fs = sim.figLocal[j + 3] * s * K.fig
       if (fs < 1e-4) {
         A.fill(0, o, o + 16)
@@ -283,10 +311,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       }
     }
     for (const r of [hulls, sails, engines]) r.current.instanceMatrix.needsUpdate = true
-    if (dirty) {
-      troops.current.instanceMatrix.needsUpdate = true
-      gear.current.instanceMatrix.needsUpdate = true
-    }
+    if (dirty) for (const r of figMeshes.current) if (r) r.instanceMatrix.needsUpdate = true
     for (let u = 0; u < all.length; u++) {
       const i = u * 3
       sim.unitCur[i] += (sim.unitTgt[i] - sim.unitCur[i]) * k
@@ -299,6 +324,9 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
   const engineGeom = useMemo(() => trebuchetGeometry(), [])
   const hullGeom = useMemo(() => hullGeometry(), [])
   const sailGeom = useMemo(() => sailGeometry(), [])
+  // pipeline models (pipeline/make_assets.py) replace the procedural shapes once loaded
+  const junk = useModelParts('ship_junk', shipFit)
+  const treb = useModelParts('trebuchet_huihui', engineFit)
   const n = Math.max(1, layout.total)
 
   // hovering a block shows its unit's label
@@ -308,10 +336,10 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     e.stopPropagation()
     setHi(all[layout.blockUnit[e.instanceId]]?.id ?? null)
   }
-  const onMoveFig = (e: { instanceId?: number; stopPropagation: () => void }) => {
+  const onMoveFig = (kind: number, e: { instanceId?: number; stopPropagation: () => void }) => {
     if (e.instanceId === undefined) return
     e.stopPropagation()
-    setHi(all[layout.blockUnit[Math.floor(e.instanceId / FIG)]]?.id ?? null)
+    setHi(all[layout.blockUnit[layout.kindBlocks[kind][Math.floor(e.instanceId / FIG)]]]?.id ?? null)
   }
   const onOut = () => setHi(null)
 
@@ -319,20 +347,27 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
 
   return (
     <>
-      <instancedMesh ref={troops} args={[soldier.body, undefined, n * FIG]} frustumCulled={false} castShadow onPointerMove={onMoveFig} onPointerOut={onOut}>
-        <meshStandardMaterial roughness={0.85} />
-      </instancedMesh>
-      <instancedMesh ref={gear} args={[soldier.gear, undefined, n * FIG]} frustumCulled={false} castShadow>
-        <meshStandardMaterial vertexColors roughness={0.7} metalness={0.15} />
-      </instancedMesh>
-      <instancedMesh ref={engines} args={[engineGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
+      {layout.kinds.map((name, ki) => (
+        <FigureSet
+          key={name}
+          name={name}
+          count={Math.max(1, layout.kindBlocks[ki].length) * FIG}
+          fallback={soldier}
+          body={(el) => void (figMeshes.current[ki * 2] = el)}
+          kit={(el) => void (figMeshes.current[ki * 2 + 1] = el)}
+          onMove={(e) => onMoveFig(ki, e)}
+          onOut={onOut}
+        />
+      ))}
+      <instancedMesh ref={engines} args={[undefined, undefined, n]} geometry={treb?.fixed ?? engineGeom} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
         <meshStandardMaterial vertexColors roughness={0.85} />
       </instancedMesh>
-      <instancedMesh ref={hulls} args={[hullGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
-        <meshStandardMaterial roughness={0.75} />
+      <instancedMesh ref={hulls} args={[undefined, undefined, n]} geometry={junk?.tinted ?? hullGeom} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
+        <meshStandardMaterial roughness={0.75} side={junk ? THREE.DoubleSide : THREE.FrontSide} />
       </instancedMesh>
-      <instancedMesh ref={sails} args={[sailGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
-        <meshStandardMaterial color="#efe6d0" roughness={0.9} side={THREE.DoubleSide} />
+      <instancedMesh ref={sails} args={[undefined, undefined, n]} geometry={junk?.fixed ?? sailGeom} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
+        {/* the junk's fixed parts carry their own colours (hull timber, matting sails); the procedural sail is plain canvas */}
+        <meshStandardMaterial key={junk ? 'model' : 'proc'} vertexColors={!!junk} color={junk ? '#ffffff' : '#efe6d0'} roughness={0.9} side={THREE.DoubleSide} />
       </instancedMesh>
       <Footprints all={all} layout={layout} sim={sim} height={height} waterLevel={battle.terrain.waterLevel} factionColor={factionColor} k={K.slot} />
       {all.map((u, ui) => (
@@ -350,6 +385,40 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           real={K.real}
         />
       ))}
+    </>
+  )
+}
+
+/** Pipeline models in figure units: figures are modelled in metres (0.2 units a metre, as the procedural soldier). */
+const FIG_M = 0.2
+const figFit: Fit = () => ({ s: FIG_M })
+/** The junk to the procedural hull's length, sitting a little into the water. */
+const shipFit: Fit = (i) => {
+  const s = 2.4 / i.footprint[1]
+  return { s, y: -i.height * 0.06 * s }
+}
+/** The trebuchet to the procedural engine's height. */
+const engineFit: Fit = (i) => ({ s: 1.6 / i.height })
+
+/** One figure set's two instanced meshes (faction-tinted parts, fixed-colour parts), model or procedural. */
+function FigureSet(props: {
+  name: string
+  count: number
+  fallback: { body: THREE.BufferGeometry; gear: THREE.BufferGeometry }
+  body: (el: THREE.InstancedMesh | null) => void
+  kit: (el: THREE.InstancedMesh | null) => void
+  onMove: (e: { instanceId?: number; stopPropagation: () => void }) => void
+  onOut: () => void
+}) {
+  const model = useModelParts(props.name, figFit)
+  return (
+    <>
+      <instancedMesh ref={props.body} args={[undefined, undefined, props.count]} geometry={model?.tinted ?? props.fallback.body} frustumCulled={false} castShadow onPointerMove={props.onMove} onPointerOut={props.onOut}>
+        <meshStandardMaterial roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh ref={props.kit} args={[undefined, undefined, props.count]} geometry={model?.fixed ?? props.fallback.gear} frustumCulled={false} castShadow>
+        <meshStandardMaterial vertexColors roughness={0.7} metalness={0.15} />
+      </instancedMesh>
     </>
   )
 }
@@ -694,7 +763,7 @@ function Banner(props: {
 export const FIG = 45
 
 /** Local figure layout for a block: ranks for field blocks, a two-deep line for a wall walk, crew for engines. */
-function layoutFigures(out: Float32Array, b: number, kind: 'block' | 'wall' | 'crew' | 'none') {
+function layoutFigures(out: Float32Array, b: number, kind: 'block' | 'cav' | 'wall' | 'crew' | 'none') {
   for (let f = 0; f < FIG; f++) {
     const j = (b * FIG + f) * 4
     let x = 0
@@ -706,6 +775,13 @@ function layoutFigures(out: Float32Array, b: number, kind: 'block' | 'wall' | 'c
       const row = Math.floor(f / 9)
       x = (col - 4) * 0.19 + hash(b * 131 + f * 1.7) * 0.05
       z = (row - 2) * 0.22 + hash(b * 71 + f * 2.3) * 0.05
+    } else if (kind === 'cav') {
+      // horsemen: 8 files x 3 ranks, a horse length apart; the rest of the block's figures unused
+      if (f >= 24) on = 0
+      const col = f % 8
+      const row = Math.floor(f / 8)
+      x = (col - 3.5) * 0.21 + hash(b * 131 + f * 1.7) * 0.05
+      z = (row - 1) * 0.55 + hash(b * 71 + f * 2.3) * 0.08
     } else if (kind === 'wall') {
       // two ranks along the parapet (the wall is 0.8 thick); the rest held in reserve below
       if (f >= 40) on = 0

@@ -11,6 +11,7 @@ import { Supply } from '../scene/Supply'
 import { Units } from '../scene/Units'
 import { Forest, Structures, SUN_POSITION, Terrain } from '../scene/World'
 import { PostFX } from '../scene/PostFX'
+import { ShadowFollow, SkyDome } from '../scene/Atmosphere'
 import { themes, themeVars } from '../themes'
 import type { Battle, Confidence, Phase } from '../schema/battle'
 import { href, type BattleParams } from '../state/route'
@@ -97,39 +98,42 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
     setMode(m, matchPhaseIndex(phase, next))
   }
 
+  const sun = useRef<THREE.DirectionalLight>(null!)
   return (
     <div className={`battle ${mode} theme-${theme}`} style={themeVars(theme)}>
       <WebGLGuard fallback={<p className="no-webgl">{t('noWebgl')}</p>}>
       <Canvas
-        camera={{ fov: 45, near: 0.02, far: 1200, position: [0, 90, 120] }}
-        dpr={[1, 2]}
+        camera={{ fov: 42, near: 0.1, far: 1500, position: [0, 120, 160] }}
+        dpr={[1, 1.5]}
         shadows={{ type: THREE.PCFSoftShadowMap }}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.9, logarithmicDepthBuffer: true }}
+        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: battle.terrain.dem ? 0.92 : 0.9, logarithmicDepthBuffer: true }}
       >
         <color attach="background" args={[paper]} />
-        {/* warm haze so distant hills fade into the paper */}
-        <fog attach="fog" args={['#e6d9bc', 120, 360]} />
-        <hemisphereLight args={['#fff3dc', '#8a7b5c', 1.0]} />
-        {/* low golden-hour sun (~30° elevation) with soft shadows over the whole map */}
+        {/* aerial perspective: distant hills fade into a warm horizon haze, under a sky gradient */}
+        {battle.terrain.dem ? <fogExp2 attach="fog" args={['#dcd3bd', 0.0021]} /> : <fog attach="fog" args={['#e6d9bc', 120, 360]} />}
+        {battle.terrain.dem && <SkyDome horizon="#dcd3bd" zenith="#93aac0" />}
+        <hemisphereLight args={['#fff3dc', '#8a7b5c', battle.terrain.dem ? 0.7 : 1.0]} />
+        {/* golden-hour sun (~28° elevation); with a DEM its shadow frustum follows the camera (ShadowFollow) */}
         <directionalLight
+          ref={sun}
           position={SUN_POSITION}
-          intensity={2.9}
-          color="#fff0d6"
+          intensity={battle.terrain.dem ? 2.6 : 2.9}
+          color={battle.terrain.dem ? '#ffe6c2' : '#fff0d6'}
           castShadow
-          shadow-mapSize={[4096, 4096]}
-          shadow-camera-left={-140}
-          shadow-camera-right={140}
-          shadow-camera-top={140}
-          shadow-camera-bottom={-140}
+          shadow-mapSize={battle.terrain.dem ? [2048, 2048] : [4096, 4096]}
+          shadow-camera-left={-150}
+          shadow-camera-right={150}
+          shadow-camera-top={150}
+          shadow-camera-bottom={-150}
           shadow-camera-near={10}
-          shadow-camera-far={500}
+          shadow-camera-far={battle.terrain.dem ? 400 : 500}
           shadow-bias={-0.0004}
-          shadow-normalBias={0.35}
+          shadow-normalBias={battle.terrain.dem ? 0.04 : 0.35}
         />
         {/* a soft sky for reflections on the river (rendered once, no downloaded HDR) */}
         {/* sky lighting: Poly Haven CC0 sunset HDRI (reflections and fill only; the background stays our fog colour) */}
         <Suspense fallback={null}>
-          <Environment files={`${import.meta.env.BASE_URL}env/belfast_sunset_puresky_1k.hdr`} environmentIntensity={0.55} />
+          <Environment files={`${import.meta.env.BASE_URL}env/belfast_sunset_puresky_1k.hdr`} environmentIntensity={battle.terrain.dem ? 0.65 : 0.55} />
         </Suspense>
         {height && (
           <>
@@ -138,9 +142,10 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
             <Structures battle={battle} height={height} phase={phase} />
             <Units battle={battle} height={height} phase={phase} />
             {showSupply && <Supply battle={battle} height={height} phase={phase} />}
-            <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 0.06 : 8} />
+            <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 2.5 : 8} />
           </>
         )}
+        {battle.terrain.dem && <ShadowFollow light={sun} />}
         <PostFX />
       </Canvas>
       </WebGLGuard>
