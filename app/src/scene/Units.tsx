@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { blocksFor, formationSlots, garrisonSlots, hash, MAX_BLOCKS_PER_UNIT, siegeRing } from '../engine/formation'
 import { useViewer } from '../state/store'
-import { CITY_WALL_H } from './World'
+import { detailScale, wallHeight } from './World'
 import { drawChar } from '../ui/banner'
 import { nearestOnPolyline, type HeightFn, riverPath } from '../engine/terrain'
 import { useT } from '../i18n'
@@ -49,6 +49,12 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     return { start, count, total, blockUnit, ship, siege }
   }, [all])
 
+  // true-scale battles (real relief): block spacing ~30 m, 1.75 m soldiers, ~25 m warships, ~15 m engines
+  const K = useMemo(() => {
+    const real = detailScale(battle) < 1
+    return real ? { slot: 0.14, fig: 0.052, ship: 0.12, engine: 0.09, v: 0.1, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
+  }, [battle])
+  const wallTopH = wallHeight(battle)
   const sim = useMemo(() => {
     const n = layout.total
     return {
@@ -97,11 +103,11 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       sim.unitKind[ui] = !s ? 0 : ring || walls ? 2 : 1
       sim.unitMoving[ui] = s?.state === 'moving' ? 1 : 0
       sim.unitYaw[ui] = (-(s?.facing ?? 0) * Math.PI) / 180
-      if (walls) garrisonSlots(s.pos, n, standing, sim.slots)
+      if (walls) garrisonSlots(s.pos, n, standing, sim.slots, K.slot)
       else if (ring) {
         // world-aligned ring around the besieged structure; banner/label sit on the side facing
         // away from the nearest other structure, so they don't land on a neighbouring city
-        const r = siegeRing(s.pos, n, standing, sim.slots)
+        const r = siegeRing(s.pos, n, standing, sim.slots, K.slot)
         let dx = 0
         let dz = -1
         let best = Infinity
@@ -115,9 +121,9 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
             dz = -oz / d
           }
         }
-        sim.unitTgt[ui * 3] = s.pos[0] + dx * (r + 2)
-        sim.unitTgt[ui * 3 + 1] = s.pos[1] + dz * (r + 2)
-      } else formationSlots(formation, n, sim.slots)
+        sim.unitTgt[ui * 3] = s.pos[0] + dx * (r + 2 * K.slot)
+        sim.unitTgt[ui * 3 + 1] = s.pos[1] + dz * (r + 2 * K.slot)
+      } else formationSlots(formation, n, sim.slots, K.slot)
       const yaw = ring || walls ? 0 : (-(s?.facing ?? 0) * Math.PI) / 180
       // ships need sea room: spread fleet formations out
       if (u.type === 'ship' && !ring && !walls) for (let k = 0; k < n * 2; k++) sim.slots[k] *= 1.6
@@ -131,10 +137,10 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           let tx = s.pos[0] + lx * c + lz * si
           let tz = s.pos[1] - lx * si + lz * c
           // ships stay afloat: a slot on the bank is pulled into the channel
-          if (u.type === 'ship' && height(tx, tz) > battle.terrain.waterLevel + 0.05) {
+          if (u.type === 'ship' && height(tx, tz) > battle.terrain.waterLevel + 0.05 * K.v) {
             const [rx, rz] = nearestOnPolyline(tx, tz, riverPath(battle))
             const d = Math.hypot(tx - rx, tz - rz) || 1
-            const keep = Math.min(d, battle.terrain.riverWidth / 2 - 1.2)
+            const keep = Math.min(d, battle.terrain.riverWidth / 2 - 1.2 * K.slot)
             tx = rx + ((tx - rx) / d) * keep
             tz = rz + ((tz - rz) / d) * keep
           }
@@ -150,7 +156,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           }
           sim.onWall[b] = wallYaw === null ? 0 : 1
           // land troops never stand on the river: a ring slot that falls in the water stays empty
-          const wet = u.type !== 'ship' && wallYaw === null && height(tx, tz) < battle.terrain.waterLevel + 0.05
+          const wet = u.type !== 'ship' && wallYaw === null && height(tx, tz) < battle.terrain.waterLevel + 0.05 * K.v
           layoutFigures(sim.figLocal, b, u.type === 'ship' || wet ? 'none' : u.type === 'siege' ? 'crew' : wallYaw !== null ? 'wall' : 'block')
           sim.tgt[b * 4] = tx
           sim.tgt[b * 4 + 1] = tz
@@ -199,17 +205,17 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     for (let f = 0; f < FIG; f++) {
       const j = (b * FIG + f) * 4
       const o = (b * FIG + f) * 16
-      const fs = sim.figLocal[j + 3] * s
+      const fs = sim.figLocal[j + 3] * s * K.fig
       if (fs < 1e-4) {
         A.fill(0, o, o + 16)
         G.fill(0, o, o + 16)
         continue
       }
-      const lx = sim.figLocal[j]
-      const lz = sim.figLocal[j + 1]
+      const lx = sim.figLocal[j] * K.slot
+      const lz = sim.figLocal[j + 1] * K.slot
       const wx = bx + lx * c + lz * si
       const wz = bz - lx * si + lz * c
-      const wy = (Number.isNaN(wallTop) ? Math.max(height(wx, wz), battle.terrain.waterLevel) : wallTop) - sink * 0.25
+      const wy = (Number.isNaN(wallTop) ? Math.max(height(wx, wz), battle.terrain.waterLevel) : wallTop) - sink * 0.25 * K.fig
       const a = yaw + sim.figLocal[j + 2]
       const ca = Math.cos(a) * fs
       const sa = Math.sin(a) * fs
@@ -242,9 +248,9 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       const ground = Math.max(height(x, z), battle.terrain.waterLevel)
       const sink = sim.sink[b]
       if (isShip) {
-        p.set(x, ground + 0.02 - sink * 0.6, z)
+        p.set(x, ground + 0.02 * K.ship - sink * 0.6 * K.ship, z)
         q.setFromAxisAngle(up, cur[i + 2])
-        sc.set(s, s * (1 - sink * 0.5), s)
+        sc.set(s * K.ship, s * (1 - sink * 0.5) * K.ship, s * K.ship)
         m.compose(p, q, sc)
         hulls.current.setMatrixAt(b, m)
         sails.current.setMatrixAt(b, m)
@@ -253,9 +259,9 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         hulls.current.setMatrixAt(b, zero)
         sails.current.setMatrixAt(b, zero)
         const siege = layout.siege[b] === 1
-        p.set(x, ground - sink * 0.3, z)
+        p.set(x, ground - sink * 0.3 * K.engine, z)
         q.setFromAxisAngle(up, cur[i + 2])
-        sc.set(s * 0.9, s * 0.9 * (1 - sink * 0.6), s * 0.9)
+        sc.set(s * 0.9 * K.engine, s * 0.9 * (1 - sink * 0.6) * K.engine, s * 0.9 * K.engine)
         m.compose(p, q, sc)
         engines.current.setMatrixAt(b, siege ? m : zero)
       }
@@ -272,7 +278,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         sim.last[L + 2] = cur[i + 2]
         sim.last[L + 3] = s
         sim.last[L + 4] = sink
-        placeFigures(b, x, z, cur[i + 2], s, sink, sim.onWall[b] === 1 ? ground + CITY_WALL_H : NaN)
+        placeFigures(b, x, z, cur[i + 2], s, sink, sim.onWall[b] === 1 ? ground + wallTopH : NaN)
         dirty = true
       }
     }
@@ -328,7 +334,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       <instancedMesh ref={sails} args={[sailGeom, undefined, n]} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
         <meshStandardMaterial color="#efe6d0" roughness={0.9} side={THREE.DoubleSide} />
       </instancedMesh>
-      <Footprints all={all} layout={layout} sim={sim} height={height} waterLevel={battle.terrain.waterLevel} factionColor={factionColor} />
+      <Footprints all={all} layout={layout} sim={sim} height={height} waterLevel={battle.terrain.waterLevel} factionColor={factionColor} k={K.slot} />
       {all.map((u, ui) => (
         <Banner
           key={u.id}
@@ -341,6 +347,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           state={snapById.get(u.id)?.state}
           tug={(u.standard ?? factionStandard.get(u.faction)) === 'tug'}
           script={battle.meta.bannerScript}
+          real={K.real}
         />
       ))}
     </>
@@ -397,6 +404,8 @@ function mergeGeoms(parts: THREE.BufferGeometry[]) {
  * encirclements and break-outs read even from far away. Updated from the live block positions.
  */
 function Footprints(props: {
+  /** Footprint padding scale (1 on the old map, smaller at true scale). */
+  k: number
   all: Unit[]
   layout: { start: number[]; count: number[] }
   sim: { cur: Float32Array; unitTgt: Float32Array; unitCur: Float32Array; unitKind: Uint8Array; unitYaw: Float32Array; unitMoving: Uint8Array }
@@ -404,7 +413,7 @@ function Footprints(props: {
   waterLevel: number
   factionColor: Map<string, string>
 }) {
-  const { all, layout, sim, height, waterLevel, factionColor } = props
+  const { all, layout, sim, height, waterLevel, factionColor, k } = props
   const rects = useRef<(THREE.Mesh | null)[]>([])
   const rings = useRef<(THREE.Mesh | null)[]>([])
   const arrows = useRef<(THREE.Mesh | null)[]>([])
@@ -445,14 +454,14 @@ function Footprints(props: {
       }
       cx /= n
       cz /= n
-      const y = Math.max(height(cx, cz), waterLevel) + 0.12
+      const y = Math.max(height(cx, cz), waterLevel) + 0.12 * k * k
       if (kind === 2) {
         let r = 0
         for (let k = 0; k < n; k++) r += Math.hypot(sim.cur[(st + k) * 4] - cx, sim.cur[(st + k) * 4 + 1] - cz)
         r /= n
         ring.visible = true
         ring.position.set(cx, y, cz)
-        ring.scale.setScalar(Math.max(1, r))
+        ring.scale.setScalar(Math.max(k, r))
         return
       }
       const yaw = sim.unitYaw[ui]
@@ -475,11 +484,12 @@ function Footprints(props: {
       rect.visible = true
       rect.position.set(cx, y, cz)
       rect.rotation.set(-Math.PI / 2, 0, yaw)
-      rect.scale.set(maxx - minx + 3, maxz - minz + 3, 1)
+      rect.scale.set(maxx - minx + 3 * k, maxz - minz + 3 * k, 1)
       if (sim.unitMoving[ui]) {
         arrow.visible = true
-        const ahead = (maxz - minz) / 2 + 3.5
-        arrow.position.set(cx - s * ahead, y + 0.02, cz - c * ahead)
+        const ahead = (maxz - minz) / 2 + 3.5 * k
+        arrow.position.set(cx - s * ahead, y + 0.02 * k, cz - c * ahead)
+        arrow.scale.setScalar(k)
         arrow.rotation.set(0, yaw, 0)
       }
     })
@@ -574,8 +584,10 @@ function Banner(props: {
   state: State | undefined
   tug: boolean
   script: string
+  /** True-scale battle: the standard is drawn as a marker that grows with camera distance. */
+  real?: boolean
 }) {
-  const { unit, index, sim, height, waterLevel, color, state, tug, script } = props
+  const { unit, index, sim, height, waterLevel, color, state, tug, script, real } = props
   const { l, lang } = useT()
   const hero = unit.type === 'hero'
   const group = useRef<THREE.Group>(null!)
@@ -598,7 +610,7 @@ function Banner(props: {
   const base = useMemo(() => Float32Array.from(geo.attributes.position.array), [geo])
   const poleH = hero ? 6 : 4.6
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const i = index * 3
     const vis = sim[i + 2]
     group.current.visible = vis > 0.02
@@ -609,8 +621,11 @@ function Banner(props: {
     const x = sim[i]
     const z = sim[i + 1]
     const fallen = state === 'destroyed'
-    group.current.position.set(x, Math.max(height(x, z), waterLevel) + 0.2, z)
-    group.current.scale.setScalar(Math.max(vis, 0.001))
+    const gy = Math.max(height(x, z), waterLevel)
+    group.current.position.set(x, gy + (real ? 0.002 : 0.2), z)
+    // true scale: a ~9 m standard up close, a legible marker from afar (like Total War's unit flags)
+    const ds = real ? Math.min(1, Math.max(0.02, camera.position.distanceTo(group.current.position) * 0.0055)) : 1
+    group.current.scale.setScalar(Math.max(vis, 0.001) * ds)
     group.current.rotation.z = fallen ? 0.9 : 0
     if (label.current) label.current.style.opacity = showLabel ? String(Math.min(1, vis)) : '0'
     if (tug) {
@@ -807,7 +822,7 @@ function nearestWall(x: number, z: number, structures: Battle['structures']) {
       const px = ax + t * vx
       const pz = az + t * vz
       const d = Math.hypot(x - px, z - pz)
-      if (d > 12 || (best && d >= best.d)) continue
+      if (d > 12 || (best && d >= best.d)) continue // (map units)
       const len = Math.sqrt(len2)
       let nx = vz / len
       let nz = -vx / len

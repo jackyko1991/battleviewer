@@ -1,10 +1,10 @@
 import { Environment } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
-import { useEffect, useMemo, useRef, Suspense } from 'react'
+import { useEffect, useMemo, useRef, useState, Suspense } from 'react'
 import { battleById, warOfBattle } from '../content'
 import { matchPhaseIndex, resolvePhases } from '../engine/modeResolver'
-import { makeHeightFn } from '../engine/terrain'
+import { loadDem, makeHeightFn, type Dem } from '../engine/terrain'
 import { useT } from '../i18n'
 import { CameraRig, NORTH_EVENT } from '../scene/CameraRig'
 import { Supply } from '../scene/Supply'
@@ -33,7 +33,22 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
   const phases = useMemo(() => resolvePhases(battle, mode), [battle, mode])
   const idx = Math.min(phaseIndex, phases.length - 1)
   const phase = phases[idx]
-  const height = useMemo(() => makeHeightFn(battle), [battle])
+  // real relief loads asynchronously; the scene waits for it (procedural ground needs nothing)
+  const [dem, setDem] = useState<{ name: string; dem: Dem } | null>(null)
+  useEffect(() => {
+    const name = battle.terrain.dem
+    if (!name) return
+    let live = true
+    loadDem(name).then((d) => live && setDem({ name, dem: d }))
+    return () => {
+      live = false
+    }
+  }, [battle])
+  const height = useMemo(() => {
+    if (!battle.terrain.dem) return makeHeightFn(battle)
+    if (dem?.name !== battle.terrain.dem) return null
+    return makeHeightFn(battle, dem.dem)
+  }, [battle, dem])
   const war = warOfBattle(battle.id)
   const theme = war?.theme ?? 'ink-wash'
   const paper = themes[theme].paper
@@ -86,10 +101,10 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
     <div className={`battle ${mode} theme-${theme}`} style={themeVars(theme)}>
       <WebGLGuard fallback={<p className="no-webgl">{t('noWebgl')}</p>}>
       <Canvas
-        camera={{ fov: 45, near: 0.5, far: 1200, position: [0, 90, 120] }}
+        camera={{ fov: 45, near: 0.02, far: 1200, position: [0, 90, 120] }}
         dpr={[1, 2]}
         shadows={{ type: THREE.PCFSoftShadowMap }}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.9 }}
+        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.9, logarithmicDepthBuffer: true }}
       >
         <color attach="background" args={[paper]} />
         {/* warm haze so distant hills fade into the paper */}
@@ -116,12 +131,16 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
         <Suspense fallback={null}>
           <Environment files={`${import.meta.env.BASE_URL}env/belfast_sunset_puresky_1k.hdr`} environmentIntensity={0.55} />
         </Suspense>
-        <Terrain battle={battle} height={height} />
-        <Forest battle={battle} height={height} />
-        <Structures battle={battle} height={height} phase={phase} />
-        <Units battle={battle} height={height} phase={phase} />
-        {showSupply && <Supply battle={battle} height={height} phase={phase} />}
-        <CameraRig phase={phase} height={height} compass={compassRose} />
+        {height && (
+          <>
+            <Terrain battle={battle} height={height} />
+            <Forest battle={battle} height={height} />
+            <Structures battle={battle} height={height} phase={phase} />
+            <Units battle={battle} height={height} phase={phase} />
+            {showSupply && <Supply battle={battle} height={height} phase={phase} />}
+            <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 0.06 : 8} />
+          </>
+        )}
         <PostFX />
       </Canvas>
       </WebGLGuard>

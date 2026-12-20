@@ -356,9 +356,10 @@ function StrategicMap(props: {
       [war.location[0] - 8, war.location[1] - 10],
       [war.location[0] + 8, war.location[1] + 10],
     ]
+    // keep the theatre clear of the legend in the bottom-left corner
     return atlasProjection().fitExtent(
       [
-        [30, 30],
+        [LEGEND_X + LEGEND_W + 16, 30],
         [size.w - 30, size.h - 30],
       ],
       { type: 'MultiPoint', coordinates: [[w0, s0], [e0, n0], [w0, n0], [e0, s0]] },
@@ -410,67 +411,48 @@ function StrategicMap(props: {
   // right / left / top / bottom, dropped if all four collide.
   type Box = [number, number, number, number]
   type MoveLabel = { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
-  const { labels, moveLabels, terrainLabels } = useMemo(() => {
+  const { labels, moveLabels, terrainLabels, endIds } = useMemo(() => {
     const out = new Map<string, 'r' | 'l' | 't' | 'b'>()
     const moveOut: MoveLabel[] = []
-    if (!strategy) return { labels: out, moveLabels: moveOut, terrainLabels: new Set<string>() }
+    if (!strategy) return { labels: out, moveLabels: moveOut, terrainLabels: new Set<string>(), endIds: new Set<string>() }
     const boxes: Box[] = []
     const width = (txt: string, px: number) => [...txt].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e80 ? px : px * 0.52), 0)
     const hits = (b: Box) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])
     const scr = (a: LL) => pt(a).map((v) => v * k) as [number, number]
+    // the legend floats over the map in screen space; reserve its box in zoomed-map space
+    const lh = legendHeight(strategy)
+    boxes.push([LEGEND_X - view.x, size.h - LEGEND_X - lh - view.y, LEGEND_X + LEGEND_W - view.x, size.h - LEGEND_X - view.y])
     for (const p of strategy.places) {
       const [x, y] = scr(p.at)
       boxes.push([x - 7, y - 7, x + 7, y + 7])
     }
     const routes = (phase?.moves ?? []).map((m) => smooth(m.path.map(scr), 12))
-    for (const r of routes)
+    for (const r of routes) {
       for (let i = 0; i < r.length; i++) {
         const [x, y] = r[i]
         boxes.push([x - 4, y - 4, x + 4, y + 4])
       }
-    ;(phase?.moves ?? []).forEach((m, i) => {
-      const r = routes[i]
-      const w = width(l(m.label), 14) + 6
-      const h = 18
-      let chosen: { box: Box; lab: MoveLabel } | null = null
-      let fallback: { box: Box; lab: MoveLabel } | null = null
-      for (const t of [0.45, 0.32, 0.6, 0.22, 0.72, 0.52, 0.38]) {
-        const j = Math.max(0, Math.min(r.length - 1, Math.round((r.length - 1) * t)))
-        const ra = r[Math.max(0, j - 1)]
-        const rb = r[Math.min(r.length - 1, j + 1)]
-        const dx = rb[0] - ra[0]
-        const dy = rb[1] - ra[1]
-        const d = Math.hypot(dx, dy) || 1
-        for (const sd of [1, -1]) {
-          const nx = (-dy / d) * sd
-          const ny = (dx / d) * sd
-          const cx = r[j][0] + nx * 12
-          const cy = r[j][1] + ny * 12
-          // anchor the text so it grows away from the route
-          const anchor: MoveLabel['anchor'] = Math.abs(nx) < 0.35 ? 'middle' : nx > 0 ? 'start' : 'end'
-          const x0 = anchor === 'start' ? cx : anchor === 'end' ? cx - w : cx - w / 2
-          const y0 = Math.abs(nx) < 0.35 ? (ny > 0 ? cy : cy - h) : cy - h / 2
-          const box: Box = [x0, y0, x0 + w, y0 + h]
-          const lab = { x: anchor === 'start' ? x0 + 3 : anchor === 'end' ? x0 + w - 3 : x0 + w / 2, y: y0 + h / 2, anchor }
-          fallback ??= { box, lab }
-          if (!hits(box)) {
-            chosen = { box, lab }
-            break
-          }
-        }
-        if (chosen) break
-      }
-      const pick = chosen ?? fallback!
-      boxes.push(pick.box)
-      moveOut.push({ x: pick.lab.x / k, y: pick.lab.y / k, anchor: pick.lab.anchor })
-    })
-    const prio = (p: Place) => (focus.has(p.id) || hover === p.id ? 0 : p.kind === 'capital' ? 1 : p.kind === 'battle' ? 2 : 3)
-    const ordered = [...strategy.places].sort((a, b) => prio(a) - prio(b))
+      // the arrowhead is wider than the shaft: give its tip room
+      const [tx, ty] = r[r.length - 1]
+      boxes.push([tx - 16, ty - 16, tx + 16, ty + 16])
+    }
+    // the graduated border and its degree labels run round the frame
+    const F = 30
+    const [fx, fy] = [-view.x, -view.y]
+    boxes.push([fx, fy, fx + size.w, fy + F], [fx, fy + size.h - F, fx + size.w, fy + size.h])
+    boxes.push([fx, fy, fx + F, fy + size.h], [fx + size.w - F, fy, fx + size.w, fy + size.h])
+    // places where this phase's moves start or end are named too
+    const ends = routes.flatMap((r) => [r[0], r[r.length - 1]])
+    const isEnd = (p: Place) => {
+      const [x, y] = scr(p.at)
+      return ends.some(([ex, ey]) => Math.hypot(ex - x, ey - y) < 8)
+    }
+    const prio = (p: Place) => (focus.has(p.id) || hover === p.id || isEnd(p) ? 0 : p.kind === 'capital' ? 1 : p.kind === 'battle' ? 2 : 3)
     // markers are already reserved; a label may not cover any marker but its own
-    for (const p of ordered) {
+    const placeName = (p: Place) => {
       const pr = prio(p)
-      if (pr === 1 && k < 1.3) continue
-      if (pr >= 2 && k < 2.6) continue
+      if (pr === 1 && k < 1.3) return
+      if (pr >= 2 && k < 2.6) return
       const [x, y] = scr(p.at)
       const w = width(l(p.name), pr === 0 ? 15 : 12.5)
       const h = pr === 0 ? 17 : 14
@@ -486,10 +468,52 @@ function StrategicMap(props: {
       const side =
         sides.find((sd) => !hits(box(sd))) ??
         (pr === 0 ? sides.reduce((best, sd) => (overlap(box(sd)) < overlap(box(best)) ? sd : best)) : undefined)
-      if (!side) continue
+      if (!side) return
       out.set(p.id, side)
       boxes.push(box(side))
     }
+    // this phase's names go before the move labels, so those route round them
+    const ordered = [...strategy.places].sort((a, b) => prio(a) - prio(b))
+    for (const p of ordered) if (prio(p) === 0) placeName(p)
+    ;(phase?.moves ?? []).forEach((m, i) => {
+      const r = routes[i]
+      const w = width(l(m.label), 14) + 6
+      const h = 18
+      let chosen: { box: Box; lab: MoveLabel } | null = null
+      let fallback: { box: Box; lab: MoveLabel } | null = null
+      // nearest first; further out only when every spot close to the route is taken
+      for (const off of [12, 30, 50])
+        for (const t of [0.45, 0.32, 0.6, 0.22, 0.72, 0.52, 0.38]) {
+        const j = Math.max(0, Math.min(r.length - 1, Math.round((r.length - 1) * t)))
+        const ra = r[Math.max(0, j - 1)]
+        const rb = r[Math.min(r.length - 1, j + 1)]
+        const dx = rb[0] - ra[0]
+        const dy = rb[1] - ra[1]
+        const d = Math.hypot(dx, dy) || 1
+        for (const sd of [1, -1]) {
+          const nx = (-dy / d) * sd
+          const ny = (dx / d) * sd
+          const cx = r[j][0] + nx * off
+          const cy = r[j][1] + ny * off
+          // anchor the text so it grows away from the route
+          const anchor: MoveLabel['anchor'] = Math.abs(nx) < 0.35 ? 'middle' : nx > 0 ? 'start' : 'end'
+          const x0 = anchor === 'start' ? cx : anchor === 'end' ? cx - w : cx - w / 2
+          const y0 = Math.abs(nx) < 0.35 ? (ny > 0 ? cy : cy - h) : cy - h / 2
+          const box: Box = [x0, y0, x0 + w, y0 + h]
+          const lab = { x: anchor === 'start' ? x0 + 3 : anchor === 'end' ? x0 + w - 3 : x0 + w / 2, y: y0 + h / 2, anchor }
+          fallback ??= { box, lab }
+          if (!hits(box)) {
+            chosen = { box, lab }
+            break
+          }
+        }
+          if (chosen) break
+        }
+      const pick = chosen ?? fallback!
+      boxes.push(pick.box)
+      moveOut.push({ x: pick.lab.x / k, y: pick.lab.y / k, anchor: pick.lab.anchor })
+    })
+    for (const p of ordered) if (prio(p) > 0) placeName(p)
     // terrain names are background: each is shown only where it clears everything placed above
     const terrainOut = new Set<string>()
     for (const r of strategy.riverLabels) {
@@ -517,8 +541,8 @@ function StrategicMap(props: {
       terrainOut.add(tr.name.en)
       boxes.push(box)
     }
-    return { labels: out, moveLabels: moveOut, terrainLabels: terrainOut }
-  }, [strategy, phase, focus, hover, k, l, pt])
+    return { labels: out, moveLabels: moveOut, terrainLabels: terrainOut, endIds: new Set(strategy.places.filter(isEnd).map((p) => p.id)) }
+  }, [strategy, phase, focus, hover, k, view.x, view.y, size.w, size.h, l, pt])
 
   // territory: a watercolour wash each side of a frontier, clipped to the land
   const territory = strategy?.territories.find((t) => t.id === phase?.territory)
@@ -705,7 +729,7 @@ function StrategicMap(props: {
           {/* places: only this phase's places at full strength; the rest recede */}
           {places.map((p) => {
             const [x, y] = pt(p.at)
-            const on = focus.has(p.id) || hover === p.id
+            const on = focus.has(p.id) || hover === p.id || endIds.has(p.id)
             const isFallen = fallen.has(p.id)
             const opacity = on ? 1 : p.kind === 'capital' ? 0.6 : isFallen ? 0.45 : 0.28
             const lab = labels.get(p.id)
@@ -743,7 +767,7 @@ function StrategicMap(props: {
         </g>
         <rect width={size.w} height={size.h} filter="url(#paper-grain)" pointerEvents="none" />
         <rect width={size.w} height={size.h} fill="url(#strat-vignette)" pointerEvents="none" />
-        <Legend strategy={strategy} x={26} y={size.h - 26} />
+        <Legend strategy={strategy} x={LEGEND_X} y={size.h - LEGEND_X} />
         <Compass x={size.w - 84} y={size.h - 92} r3d={r3d} />
         <ScaleBar projection={projection} view={view} x={222} y={size.h - 46} w={size.w} h={size.h} />
         <Neatline projection={projection} view={view} w={size.w} h={size.h} />
@@ -986,6 +1010,10 @@ function PlaceGlyph({ kind, color, size }: { kind: Place['kind']; color: string;
   return <circle r={r} fill={color} stroke="#fdf8ea" strokeWidth={1.2} />
 }
 
+const LEGEND_X = 26
+const LEGEND_W = 156
+const legendHeight = (s: Strategy) => (s.factions.length + 6) * 19 + 14
+
 function Legend({ strategy, x, y }: { strategy: Strategy | undefined; x: number; y: number }) {
   const { t, l } = useT()
   if (!strategy) return null
@@ -997,10 +1025,10 @@ function Legend({ strategy, x, y }: { strategy: Strategy | undefined; x: number;
     [t('fortress'), <PlaceGlyph key="m" kind="fortress" color="#4a4038" size={10} />],
     [t('battleSite'), <PlaceGlyph key="b" kind="battle" color="#a8321f" size={11} />],
   ]
-  const h = rows.length * 19 + 14
+  const h = legendHeight(strategy)
   return (
     <g transform={`translate(${x},${y - h})`} className="strat-legend" pointerEvents="none">
-      <rect className="strat-legend-bg" width={156} height={h} />
+      <rect className="strat-legend-bg" width={LEGEND_W} height={h} />
       <rect className="strat-legend-rule" x={3.5} y={3.5} width={149} height={h - 7} />
       {rows.map(([label, glyph], i) => (
         <g key={i} transform={`translate(16,${16 + i * 19})`}>

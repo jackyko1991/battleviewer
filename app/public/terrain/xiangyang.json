@@ -1,0 +1,13 @@
+{
+  "cols": 520,
+  "rows": 520,
+  "cell": 0.5,
+  "x0": -130.0,
+  "z0": -130.0,
+  "base_m": 54.6,
+  "source": "Copernicus GLO-30 DSM (ESA), median-filtered",
+  "origin": [
+    32.0285,
+    112.143
+  ]
+}

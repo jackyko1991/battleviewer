@@ -20,6 +20,6 @@ export default function App() {
         <BattleView id={route.id} params={route.params} />
       </Suspense>
     )
-  if (route.kind === 'war') return <StrategicView warId={route.id} />
+  if (route.kind === 'war') return <StrategicView key={route.id} warId={route.id} />
   return <Landing />
 }

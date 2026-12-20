@@ -24,7 +24,11 @@ const EARTH = new THREE.Color('#a48d68')
 export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }) {
   const geom = useMemo(() => {
     const [w, d] = battle.meta.mapSize
-    const g = new THREE.PlaneGeometry(w, d, 240, 240)
+    // true-scale relief: heights in metres/100, so the thresholds below shrink with it
+    const real = !!battle.terrain.dem
+    const V = real ? 0.1 : 1 // vertical: band heights
+    const S = real ? 0.35 : 1 // slopes are gentler at true scale
+    const g = new THREE.PlaneGeometry(w, d, real ? 520 : 240, real ? 520 : 240)
     g.rotateX(-Math.PI / 2)
     const pos = g.attributes.position
     for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)))
@@ -43,20 +47,21 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
       const n1 = fbm(x * 0.045, z * 0.045)
       const n2 = fbm(x * 0.21 + 7, z * 0.21 - 3, 3)
       // base by height: banks -> fields -> grass -> wooded hills
-      if (rel < 0.45) c.copy(SAND)
-      else if (rel < 2.2) c.copy(FIELD).lerp(GRASS, THREE.MathUtils.clamp(0.5 + n1, 0, 1))
-      else c.copy(GRASS).lerp(FOREST_FLOOR, THREE.MathUtils.clamp((rel - 2.2) / 6 + n1 * 0.5, 0, 1))
+      const sandTop = real ? 0.03 : 0.45
+      if (rel < sandTop) c.copy(SAND)
+      else if (rel < 2.2 * V) c.copy(FIELD).lerp(GRASS, THREE.MathUtils.clamp(0.5 + n1, 0, 1))
+      else c.copy(GRASS).lerp(FOREST_FLOOR, THREE.MathUtils.clamp((rel - 2.2 * V) / (6 * V) + n1 * 0.5, 0, 1))
       // patches of bare earth in the fields, rock on steep ground
-      if (rel >= 0.45 && rel < 2.2 && n2 > 0.22) c.lerp(EARTH, Math.min(1, (n2 - 0.22) * 3) * 0.6)
-      c.lerp(ROCK, THREE.MathUtils.smoothstep(slope, 0.12, 0.32))
+      if (rel >= sandTop && rel < 2.2 * V && n2 > 0.22) c.lerp(EARTH, Math.min(1, (n2 - 0.22) * 3) * 0.6)
+      c.lerp(ROCK, THREE.MathUtils.smoothstep(slope, 0.12 * S, 0.32 * S))
       c.offsetHSL(0, 0, n2 * 0.05)
       // the textures carry the brightness; the palette only tints the hue (normalised to ~1)
       const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
       c.multiplyScalar(0.95 / Math.max(lum, 0.05)).lerp(white, 0.2)
       colors.set([c.r, c.g, c.b], i * 3)
-      const bank = rel < 0.45 ? 0.9 : 0
-      const earth = rel >= 0.45 && rel < 2.2 && n2 > 0.22 ? Math.min(1, (n2 - 0.22) * 3) * 0.55 : 0
-      splat[i] = Math.min(1, Math.max(bank, earth, THREE.MathUtils.smoothstep(slope, 0.1, 0.28)))
+      const bank = rel < sandTop ? 0.9 : 0
+      const earth = rel >= sandTop && rel < 2.2 * V && n2 > 0.22 ? Math.min(1, (n2 - 0.22) * 3) * 0.55 : 0
+      splat[i] = Math.min(1, Math.max(bank, earth, THREE.MathUtils.smoothstep(slope, 0.1 * S, 0.28 * S)))
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     g.setAttribute('splat', new THREE.BufferAttribute(splat, 1))
@@ -113,6 +118,7 @@ export const SUN_POSITION: [number, number, number] = [-150, 105, 110]
 const WATER_VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
 varying vec3 vWorld;
 varying vec2 vMapUv;
 uniform vec2 uSize;
@@ -122,12 +128,14 @@ void main() {
   vMapUv = wp.xz / uSize + 0.5;
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
+  #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }`
 
 const WATER_FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
 uniform float uTime;
 uniform sampler2D uRipple;
 uniform sampler2D uDepth;
@@ -144,6 +152,7 @@ varying vec2 vMapUv;
 vec4 ripple(vec2 p) { vec4 t = texture2D(uRipple, p); return vec4(t.xyz * 2.0 - 1.0, t.a); }
 
 void main() {
+  #include <logdepthbuf_fragment>
   vec2 p = vWorld.xz;
   // three octaves drifting downstream at different speeds and angles
   vec4 a = ripple(p * 0.085 + uFlow * uTime * 0.020);
@@ -194,7 +203,7 @@ function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
       for (let i = 0; i < N; i++) {
         const x = ((i + 0.5) / N - 0.5) * w
         const z = ((j + 0.5) / N - 0.5) * d
-        const v = Math.max(0, Math.min(1, (wl - height(x, z)) / 1.1))
+        const v = Math.max(0, Math.min(1, (wl - height(x, z)) / (battle.terrain.dem ? 0.055 : 1.1)))
         dd.set([v * 255, 0, 0, 255], (j * N + i) * 4)
       }
     const depthTex = new THREE.DataTexture(dd, N, N, THREE.RGBAFormat)
@@ -304,23 +313,30 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
     const half = battle.terrain.riverWidth / 2
     const river = riverPath(battle)
     // keep clear: rivers and banks, structures (and the ground a siege ring needs), routes, armies
+    // true scale: many small trees (10–20 m); the old map: few big ones
+    const real = !!battle.terrain.dem
+    const e = detailScale(battle)
+    const V = real ? 0.1 : 1
     const keepOut: [number, number, number][] = []
-    for (const s of battle.structures) keepOut.push([s.pos[0], s.pos[1], Math.hypot(s.size[0], s.size[1]) / 2 + (s.kind === 'city' ? 14 : 6)])
-    for (const p of battle.phases) for (const u of p.units) keepOut.push([u.pos[0], u.pos[1], 9])
+    for (const s of battle.structures) keepOut.push([s.pos[0], s.pos[1], Math.hypot(s.size[0], s.size[1]) / 2 + (s.kind === 'city' ? (real ? 1.5 : 14) : real ? 0.8 : 6)])
+    for (const p of battle.phases) for (const u of p.units) keepOut.push([u.pos[0], u.pos[1], real ? 2 : 9])
     const out: [number, number, number, number][] = []
-    for (let i = 0; i < 9000 && out.length < 1800; i++) {
+    const want = real ? 45000 : 1800
+    const bank = real ? 1.6 : 9
+    for (let i = 0; i < want * 6 && out.length < want; i++) {
       const x = (hash(i * 1.37 + 0.11) * 0.96) * w
       const z = (hash(i * 2.91 + 5.3) * 0.96) * d
-      if (distToPolyline(x, z, river) < half + 9) continue
+      if (distToPolyline(x, z, river) < half + bank) continue
       if (keepOut.some(([kx, kz, r]) => (x - kx) ** 2 + (z - kz) ** 2 < r * r)) continue
-      if (battle.supplyRoutes.some((r) => r.kind !== 'river' && distToPolyline(x, z, r.path) < 3)) continue
+      if (battle.supplyRoutes.some((r) => r.kind !== 'river' && distToPolyline(x, z, r.path) < (real ? 0.3 : 3))) continue
       const h = height(x, z)
       const rel = h - wl
+      if (real && rel < 0.03) continue // shoals and flood plain
       // woods favour the hills and form clumps (fBm), with sparse trees on the plain
       const clump = fbm(x * 0.06 + 11, z * 0.06 - 4)
-      const p = THREE.MathUtils.clamp((rel - 1.5) / 5, 0, 1) * 0.85 + Math.max(0, clump) * 0.9 - 0.15
+      const p = THREE.MathUtils.clamp((rel - 1.5 * V) / (5 * V), 0, 1) * 0.85 + Math.max(0, clump) * 0.9 - (real ? 0.3 : 0.15)
       if (hash(i * 9.1 + 2.2) + 0.5 > p) continue
-      out.push([x, h, z, 0.75 + (hash(i * 4.3) + 0.5) * 0.7])
+      out.push([x, h, z, (0.75 + (hash(i * 4.3) + 0.5) * 0.7) * e])
     }
     return out
   }, [battle, height])
@@ -386,9 +402,9 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
         const y = Math.max(height(s.pos[0], s.pos[1]), battle.terrain.waterLevel)
         return (
           <group key={s.id} position={[s.pos[0], y, s.pos[1]]} rotation-y={(-s.rotation * Math.PI) / 180}>
-            {s.kind === 'city' && <City w={s.size[0]} d={s.size[1]} seed={s.id.length * 7.3} outline={s.outline as P2[] | undefined} />}
-            {s.kind === 'fort' && <Fort w={s.size[0]} d={s.size[1]} />}
-            {s.kind === 'bridge' && <Bridge w={s.size[0]} d={s.size[1]} />}
+            {s.kind === 'city' && <City w={s.size[0]} d={s.size[1]} seed={s.id.length * 7.3} outline={s.outline as P2[] | undefined} e={detailScale(battle)} />}
+            {s.kind === 'fort' && <Fort w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
+            {s.kind === 'bridge' && <Bridge w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
             {s.kind !== 'bridge' && (
               <Html
                 position={[0, 0.5, (s.kind === 'city' ? s.size[1] / 2 : s.size[1] / 2) + 3.2]}
@@ -408,8 +424,14 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
 
 /** A walled city: wall circuit with crenellated top, corner towers, gatehouses with barbicans
  *  (甕城), a cross of main streets and instanced tiled-roof houses in the blocks between. */
-/** City wall height in map units (exaggerated ~15x so it reads at map scale); soldiers stand on top. */
+/** City wall height in map units at the old exaggerated scale; real-relief battles use it × DETAIL_REAL. */
 export const CITY_WALL_H = 1.6
+/** Size of buildings, trees and figures relative to the old exaggerated (~15×) map scale, at true scale. */
+export const DETAIL_REAL = 1 / 15
+/** Component scale for a battle: true size with a real-relief DEM, the old exaggerated size without. */
+export const detailScale = (b: Battle) => (b.terrain.dem ? DETAIL_REAL : 1)
+/** Wall-walk height for garrisons. */
+export const wallHeight = (b: Battle) => CITY_WALL_H * detailScale(b)
 
 type P2 = [number, number]
 
@@ -430,9 +452,11 @@ const ringDist = (x: number, z: number, poly: P2[]) => distToPolyline(x, z, [...
  * (馬面), smaller corner towers, a gatehouse with barbican (甕城) on the edge facing each
  * cardinal direction, earth streets from the centre to the gates, and packed housing.
  */
-function City({ w, d, seed, outline }: { w: number; d: number; seed: number; outline?: P2[] }) {
-  const t = 0.8 // wall thickness
-  const h = CITY_WALL_H
+function City({ w, d, seed, outline, e = 1 }: { w: number; d: number; seed: number; outline?: P2[]; e?: number }) {
+  const t = 0.8 * e // wall thickness
+  const h = CITY_WALL_H * e
+  const real = e < 1
+  const ek = e // component scale (the name e is reused for wall edges below)
   const mat = useMasonry()
   const houseBody = useRef<THREE.InstancedMesh>(null!)
   const houseRoof = useRef<THREE.InstancedMesh>(null!)
@@ -471,31 +495,32 @@ function City({ w, d, seed, outline }: { w: number; d: number; seed: number; out
       const e = edges.reduce((best, e) => (e.nx * gx + e.nz * gz > best.nx * gx + best.nz * gz ? e : best))
       return { x: e.mx, z: e.mz, rot: Math.atan2(-e.nx, -e.nz), e }
     })
-    // wall towers (馬面) every ~5 units, clear of the corners and gates
+    // wall towers (馬面) every ~5 units (true scale: ~90 m), clear of the corners and gates
     const bastions: { x: number; z: number; rot: number }[] = []
+    const spacing = real ? 0.9 : 5
     for (const e of edges) {
-      const n = Math.floor(e.len / 5)
+      const n = Math.floor(e.len / spacing)
       for (let k = 1; k < n; k++) {
         const f = k / n
         const x = e.a[0] + (e.b[0] - e.a[0]) * f
         const z = e.a[1] + (e.b[1] - e.a[1]) * f
-        if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < 3)) continue
-        bastions.push({ x: x + e.nx * 0.55, z: z + e.nz * 0.55, rot: e.rot })
+        if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < (real ? 0.5 : 3))) continue
+        bastions.push({ x: x + e.nx * 0.55 * ek, z: z + e.nz * 0.55 * ek, rot: e.rot })
       }
     }
     // housing: a jittered grid inside the walls, off the streets and the wall walk
     const houses: { x: number; z: number; sx: number; sz: number; rot: number }[] = []
     const streets = gates.map((g) => [[cx, cz] as P2, [g.x, g.z] as P2])
-    const cell = 1.45
+    const cell = 1.45 * ek
     for (let x = cx - w; x <= cx + w; x += cell)
       for (let z = cz - d; z <= cz + d; z += cell) {
-        if (!inside(x, z, poly) || ringDist(x, z, poly) < 2.4) continue
-        if (streets.some((sg) => distToPolyline(x, z, sg) < 1.25)) continue
+        if (!inside(x, z, poly) || ringDist(x, z, poly) < 2.4 * ek) continue
+        if (streets.some((sg) => distToPolyline(x, z, sg) < 1.25 * ek)) continue
         const k = x * 3.7 + z * 1.3 + seed
         if (hash(k) > 0.3) continue // courtyards and gardens
         houses.push({
-          x: x + hash(k * 2.1) * 0.15,
-          z: z + hash(k * 3.3) * 0.15,
+          x: x + hash(k * 2.1) * 0.15 * ek,
+          z: z + hash(k * 3.3) * 0.15 * ek,
           sx: 1.0 + hash(k * 5.1) * 0.22,
           sz: 0.85 + hash(k * 6.7) * 0.18,
           rot: hash(k * 1.7) > 0 ? 0 : Math.PI / 2,
@@ -512,9 +537,9 @@ function City({ w, d, seed, outline }: { w: number; d: number; seed: number; out
       return { x: (ax + bx) / 2, z: (az + bz) / 2, len, rot: -Math.atan2(bz - az, bx - ax) }
     })
     return { poly, edges, gates, bastions, houses, ground, roads }
-  }, [w, d, seed, outline])
+  }, [w, d, seed, outline, ek, real])
   const { edges, gates, bastions, houses, ground, roads } = plan
-  const gateScale = Math.min(1, Math.min(w, d) / 15) // small towns get smaller gatehouses
+  const gateScale = real ? e : Math.min(1, Math.min(w, d) / 15) // small towns get smaller gatehouses
 
   const earth = useMemo(() => {
     const g = new THREE.MeshStandardMaterial({ ...pbr('aerial_ground_rock'), color: '#d8cdb4', roughness: 1 })
@@ -528,7 +553,7 @@ function City({ w, d, seed, outline }: { w: number; d: number; seed: number; out
     const c = new THREE.Color()
     houses.forEach((hs, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hs.rot)
-      m.compose(new THREE.Vector3(hs.x, 0, hs.z), q, new THREE.Vector3(hs.sx, 1, hs.sz))
+      m.compose(new THREE.Vector3(hs.x, 0, hs.z), q, new THREE.Vector3(hs.sx * e, e, hs.sz * e))
       houseBody.current.setMatrixAt(i, m)
       houseRoof.current.setMatrixAt(i, m)
       c.set(PLASTER).offsetHSL(0, 0, hash(i * 2.7) * 0.04)
@@ -546,10 +571,10 @@ function City({ w, d, seed, outline }: { w: number; d: number; seed: number; out
 
   const bodyGeo = useMemo(() => new THREE.BoxGeometry(1.05, 0.55, 0.85).translate(0, 0.275, 0), [])
   const roofGeo = useMemo(() => gableRoof(1.25, 1.05, 0.45).translate(0, 0.55, 0), [])
-  const crenel = useMemo(() => crenellations(edges, h), [edges])
-  const wallGeos = useMemo(() => edges.map((e) => worldBox(e.len + t, h, t, BRICK_TILE)), [edges])
+  const crenel = useMemo(() => crenellations(edges, h, e), [edges, h, e])
+  const wallGeos = useMemo(() => edges.map((ed) => worldBox(ed.len + t, h, t, BRICK_TILE * ek)), [edges, h, t, ek])
   const towerGeo = useMemo(() => worldBox(1.7, 2.3, 1.7, BRICK_TILE), [])
-  const bastionGeo = useMemo(() => worldBox(1.0, h + 0.15, 1.1, BRICK_TILE), [])
+  const bastionGeo = useMemo(() => worldBox(1.0 * e, h + 0.15 * e, 1.1 * e, BRICK_TILE * e), [h, e])
   const gateGeo = useMemo(() => worldBox(2.8, 2.1, 1.5, BRICK_TILE), [])
   const barbicanGeos = useMemo(
     () => [worldBox(4.0, 1.3, 0.6, BRICK_TILE), worldBox(0.6, 1.3, 1.9, BRICK_TILE)],
@@ -559,10 +584,10 @@ function City({ w, d, seed, outline }: { w: number; d: number; seed: number; out
 
   return (
     <group>
-      <mesh geometry={ground} material={earth.g} position-y={0.02} receiveShadow />
+      <mesh geometry={ground} material={earth.g} position-y={0.02 * e} receiveShadow />
       {roads.map((r, i) => (
-        <mesh key={i} position={[r.x, 0.035, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} material={earth.r} receiveShadow>
-          <planeGeometry args={[r.len, 1.6]} />
+        <mesh key={i} position={[r.x, 0.035 * e, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} material={earth.r} receiveShadow>
+          <planeGeometry args={[r.len, 1.6 * e]} />
         </mesh>
       ))}
       {edges.map((e, i) => (
@@ -570,11 +595,11 @@ function City({ w, d, seed, outline }: { w: number; d: number; seed: number; out
       ))}
       <mesh geometry={crenel} material={mat.brick} castShadow />
       {bastions.map((b, i) => (
-        <mesh key={i} position={[b.x, (h + 0.15) / 2, b.z]} rotation-y={b.rot} geometry={bastionGeo} material={mat.brick} castShadow receiveShadow />
+        <mesh key={i} position={[b.x, (h + 0.15 * e) / 2, b.z]} rotation-y={b.rot} geometry={bastionGeo} material={mat.brick} castShadow receiveShadow />
       ))}
       {/* corner towers (角樓) */}
       {edges.map((e, i) => (
-        <group key={i} position={[e.a[0], 0, e.a[1]]} rotation-y={e.rot}>
+        <group key={i} position={[e.a[0], 0, e.a[1]]} rotation-y={e.rot} scale={ek}>
           <mesh position-y={1.15} geometry={towerGeo} material={mat.brick} castShadow receiveShadow />
           <Pavilion y={2.3} size={1.45} tile={mat.tile} />
         </group>
@@ -637,17 +662,18 @@ function gableRoof(len: number, depth: number, rise: number) {
 }
 
 /** Merlons along the top of the wall circuit, merged into one geometry. */
-function crenellations(edges: { a: P2; ux: number; uz: number; nx: number; nz: number; len: number; rot: number }[], h: number) {
+function crenellations(edges: { a: P2; ux: number; uz: number; nx: number; nz: number; len: number; rot: number }[], h: number, e = 1) {
   const parts: THREE.BufferGeometry[] = []
-  const step = 0.9
+  const ek = e
+  const step = 0.9 * e
   const q = new THREE.Quaternion()
   const m = new THREE.Matrix4()
   for (const e of edges) {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), e.rot)
     for (let s = 0; s <= e.len; s += step) {
-      const x = e.a[0] + e.ux * s + e.nx * 0.25
-      const z = e.a[1] + e.uz * s + e.nz * 0.25
-      m.compose(new THREE.Vector3(x, h + 0.16, z), q, new THREE.Vector3(1, 1, 1))
+      const x = e.a[0] + e.ux * s + e.nx * 0.25 * ek
+      const z = e.a[1] + e.uz * s + e.nz * 0.25 * ek
+      m.compose(new THREE.Vector3(x, h + 0.16 * ek, z), q, new THREE.Vector3(ek, ek, ek))
       parts.push(worldBox(0.42, 0.32, 0.3, BRICK_TILE).applyMatrix4(m))
     }
   }
@@ -677,37 +703,74 @@ function mergeBoxes(parts: THREE.BufferGeometry[]) {
   return out
 }
 
-function Fort({ w, d }: { w: number; d: number }) {
+/**
+ * A Mongol siege fort (堡): at the old map scale a palisade ring; at true scale a rammed-earth
+ * rampart (~6 m) round the footprint, with a timber watchtower and tents inside.
+ */
+function Fort({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
+  const real = e < 1
+  const rampart = useMemo(() => {
+    if (!real) return null
+    const n = 64
+    const parts: THREE.BufferGeometry[] = []
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2
+      const a1 = ((i + 1) / n) * Math.PI * 2
+      const p0 = [(Math.cos(a0) * w) / 2, (Math.sin(a0) * d) / 2]
+      const p1 = [(Math.cos(a1) * w) / 2, (Math.sin(a1) * d) / 2]
+      const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(p1[1] - p0[1], p1[0] - p0[0]))
+      m.compose(new THREE.Vector3((p0[0] + p1[0]) / 2, 0.03, (p0[1] + p1[1]) / 2), q, new THREE.Vector3(1, 1, 1))
+      parts.push(worldBox(len + 0.02, 0.06, 0.08, 0.5).applyMatrix4(m))
+    }
+    return mergeBoxes(parts)
+  }, [w, d, real])
+  const earth = useMemo(() => new THREE.MeshStandardMaterial({ ...pbr('aerial_ground_rock', 0.5), color: '#b59f7a', roughness: 1 }), [])
   const posts = []
-  const n = 30
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2
-    posts.push(
-      <mesh key={i} position={[(Math.cos(a) * w) / 2, 0.9, (Math.sin(a) * d) / 2]} castShadow>
-        <cylinderGeometry args={[0.22, 0.26, 1.8 + hash(i) * 0.2, 5]} />
-        <meshStandardMaterial color="#6e5a42" roughness={1} />
-      </mesh>,
-    )
+  if (!real) {
+    const n = 30
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      posts.push(
+        <mesh key={i} position={[(Math.cos(a) * w) / 2, 0.9, (Math.sin(a) * d) / 2]} castShadow>
+          <cylinderGeometry args={[0.22, 0.26, 1.8 + hash(i) * 0.2, 5]} />
+          <meshStandardMaterial color="#6e5a42" roughness={1} />
+        </mesh>,
+      )
+    }
   }
-  return (
-    <group>
-      {posts}
-      {/* watchtower */}
-      <mesh position-y={1.6} castShadow receiveShadow>
-        <boxGeometry args={[1.6, 3.2, 1.6]} />
-        <meshStandardMaterial color="#7d6a52" roughness={1} />
-      </mesh>
-      <mesh position-y={3.55} rotation-y={Math.PI / 4} castShadow>
-        <coneGeometry args={[1.5, 0.8, 4]} />
-        <meshStandardMaterial color={ROOF} flatShading />
-      </mesh>
-      {/* tents */}
-      {[
+  // camp: tents scattered inside the rampart at true scale, three big ones on the old map
+  const tents = real
+    ? Array.from({ length: 60 }, (_, i) => {
+        const r = Math.sqrt(hash(i * 3.1) + 0.5) * 0.42
+        const a = (hash(i * 7.7) + 0.5) * Math.PI * 2
+        return [Math.cos(a) * r * w, Math.sin(a) * r * d] as [number, number]
+      })
+    : ([
         [-1.8, 1.4],
         [1.9, -1.2],
         [1.4, 1.9],
-      ].map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.45, z]} castShadow>
+      ] as [number, number][])
+  return (
+    <group>
+      {posts}
+      {rampart && <mesh geometry={rampart} material={earth} castShadow receiveShadow />}
+      {/* watchtower */}
+      <group scale={e}>
+        <mesh position-y={1.6} castShadow receiveShadow>
+          <boxGeometry args={[1.6, 3.2, 1.6]} />
+          <meshStandardMaterial color="#7d6a52" roughness={1} />
+        </mesh>
+        <mesh position-y={3.55} rotation-y={Math.PI / 4} castShadow>
+          <coneGeometry args={[1.5, 0.8, 4]} />
+          <meshStandardMaterial color={ROOF} flatShading />
+        </mesh>
+      </group>
+      {/* tents (felt gers at true scale) */}
+      {tents.map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.45 * e, z]} scale={e} castShadow>
           <coneGeometry args={[0.8, 0.9, 6]} />
           <meshStandardMaterial color="#d8ccb0" roughness={1} />
         </mesh>
@@ -716,17 +779,22 @@ function Fort({ w, d }: { w: number; d: number }) {
   )
 }
 
-function Bridge({ w, d }: { w: number; d: number }) {
-  const boats = Math.floor(d / 1.3)
+/** A floating bridge of boats under a plank deck; at true scale an ~8 m deck on 12 m pontoons. */
+function Bridge({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
+  const real = e < 1
+  const deckW = real ? 0.08 : w * 0.6
+  const boatLen = real ? 0.13 : w - 0.6
+  const step = real ? 0.075 : 1.3
+  const boats = Math.floor(d / step)
   return (
-    <group position-y={0.05}>
-      <mesh position-y={0.35} castShadow receiveShadow>
-        <boxGeometry args={[w * 0.6, 0.12, d]} />
+    <group position-y={real ? 0.004 : 0.05}>
+      <mesh position-y={real ? 0.022 : 0.35} castShadow receiveShadow>
+        <boxGeometry args={[deckW, real ? 0.006 : 0.12, d]} />
         <meshStandardMaterial color="#8a6a45" roughness={0.9} />
       </mesh>
       {Array.from({ length: boats }, (_, i) => (
-        <mesh key={i} position={[0, 0.12, -d / 2 + 0.65 + i * 1.3]} rotation-z={Math.PI / 2} castShadow>
-          <capsuleGeometry args={[0.3, w - 0.6, 2, 6]} />
+        <mesh key={i} position={[0, real ? 0.008 : 0.12, -d / 2 + step / 2 + i * step]} rotation-z={Math.PI / 2} castShadow>
+          <capsuleGeometry args={[real ? 0.018 : 0.3, boatLen, 2, 6]} />
           <meshStandardMaterial color="#5e4630" roughness={0.9} />
         </mesh>
       ))}

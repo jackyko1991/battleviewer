@@ -44,6 +44,11 @@ describe('catalog', async () => {
     for (const w of wars) expect(ids.has(w.area)).toBe(true)
   })
 
+  it('a battle shared by several wars belongs to the narrowest', async () => {
+    const { warOfBattle } = await import('./index')
+    expect(warOfBattle('xiangyang')?.id).toBe('song-yuan')
+  })
+
   it('every linked battle exists', () => {
     for (const w of wars) for (const c of w.campaigns) if (c.battle) expect(battles.some((b) => b.id === c.battle)).toBe(true)
   })

@@ -15,8 +15,8 @@ export function blocksFor(strengthMax: number, strengthMin: number): number {
  * Local slot offsets (x = right, z = back) for n blocks in a formation, facing -z.
  * Results are written into `out` (length >= 2n) to avoid per-frame allocation.
  */
-export function formationSlots(formation: Formation, n: number, out: Float32Array): void {
-  const s = BLOCK_SPACING
+export function formationSlots(formation: Formation, n: number, out: Float32Array, k = 1): void {
+  const s = BLOCK_SPACING * k
   switch (formation) {
     case 'column': {
       const w = Math.min(2, n)
@@ -40,7 +40,7 @@ export function formationSlots(formation: Formation, n: number, out: Float32Arra
     }
     case 'siege-ring':
     case 'garrison': {
-      const r = formation === 'garrison' ? Math.max(2, n * 0.35) : Math.max(6, n * 1.4)
+      const r = (formation === 'garrison' ? Math.max(2, n * 0.35) : Math.max(6, n * 1.4)) * k
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2
         set(out, i, Math.cos(a) * r, Math.sin(a) * r)
@@ -83,15 +83,16 @@ export interface Footprint {
  * city across the river, a fort) are skipped, so a ring never runs through someone's walls.
  * Returns the outer radius used (for placing the unit's banner/label on the ring).
  */
-export function siegeRing(center: readonly number[], n: number, structures: Footprint[], out: Float32Array): number {
+export function siegeRing(center: readonly number[], n: number, structures: Footprint[], out: Float32Array, k = 1): number {
   const inside = (x: number, z: number, f: Footprint, pad: number) =>
     Math.abs(x - f.pos[0]) < f.size[0] / 2 + pad && Math.abs(z - f.pos[1]) < f.size[1] / 2 + pad
   const target = structures.find((f) => inside(center[0], center[1], f, 1))
   const others = structures.filter((f) => f !== target)
-  let r = target ? Math.hypot(target.size[0], target.size[1]) / 2 + 4 : Math.max(6, n * 0.9)
+  // k < 1 (true scale): the line runs just beyond the moat, rows a few hundred metres apart
+  let r = target ? Math.hypot(target.size[0], target.size[1]) / 2 + (k < 1 ? 1.2 : 4) : Math.max(6, n * 0.9) * k
   const picked: [number, number][] = []
-  for (let row = 0; row < 6 && picked.length < n; row++, r += BLOCK_SPACING * 1.5) {
-    const cap = Math.max(6, Math.floor((2 * Math.PI * r) / (BLOCK_SPACING * 1.3)))
+  for (let row = 0; row < 6 && picked.length < n; row++, r += BLOCK_SPACING * 1.5 * (k < 1 ? 0.5 : 1)) {
+    const cap = Math.max(6, Math.floor((2 * Math.PI * r) / (BLOCK_SPACING * 1.3 * (k < 1 ? 0.6 : 1))))
     const free: [number, number][] = []
     for (let i = 0; i < cap; i++) {
       const a = (i / cap) * Math.PI * 2 + row * 0.35
@@ -115,7 +116,7 @@ export function siegeRing(center: readonly number[], n: number, structures: Foot
  * Garrison manning the walls of the structure at `center`: blocks spread evenly along a
  * rectangle just inside the walls (offsets from `center`). Without a structure, a small circle.
  */
-export function garrisonSlots(center: readonly number[], n: number, structures: Footprint[], out: Float32Array): void {
+export function garrisonSlots(center: readonly number[], n: number, structures: Footprint[], out: Float32Array, k = 1): void {
   const target = structures.find(
     (f) => Math.abs(center[0] - f.pos[0]) < f.size[0] / 2 + 1 && Math.abs(center[1] - f.pos[1]) < f.size[1] / 2 + 1,
   )
@@ -124,8 +125,8 @@ export function garrisonSlots(center: readonly number[], n: number, structures: 
     for (let i = 0; i < n; i++) set(out, i, Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r)
     return
   }
-  const hw = target.size[0] / 2 - 1.7
-  const hd = target.size[1] / 2 - 1.7
+  const hw = target.size[0] / 2 - 1.7 * k
+  const hd = target.size[1] / 2 - 1.7 * k
   const per = 4 * (hw + hd)
   for (let i = 0; i < n; i++) {
     let t = ((i + 0.5) / n) * per

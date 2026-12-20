@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { areas, credits, warById, wars } from '../content'
+import { areas, credits, warById, warOfBattle, wars } from '../content'
 import { useT } from '../i18n'
 import type { BannerSpec, War } from '../schema/catalog'
 import { href } from '../state/route'
@@ -29,14 +29,15 @@ function WarArt({ war }: { war: War }) {
 /** `#/` shows the map and the selected war's card; the card opens the war's strategic view. */
 export function Landing() {
   const { t } = useT()
-  const firstPlayable = wars.find((w) => w.campaigns.some((c) => c.battle)) ?? wars[0]
+  const firstPlayable = wars.find((w) => w.campaigns.some((c) => c.battle && warOfBattle(c.battle) === w)) ?? wars[0]
   // coming back from a war's page keeps that war selected
+  const [extraRows, setExtraRows] = useState(0)
   const [selected, setSelected] = useState<War>(() => warById.get(sessionStorage.getItem('bv:war') ?? '') ?? firstPlayable)
   useEffect(() => sessionStorage.setItem('bv:war', selected.id), [selected])
   const openWar = (w: War) => (location.hash = href({ kind: 'war', id: w.id }))
 
   return (
-    <div className="home" style={themeVars('atlas')}>
+    <div className="home" style={{ ...themeVars('atlas'), '--tl-h': `${8.6 + 2.6 * extraRows}rem` } as CSSProperties}>
       <div className="home-globe">
         <Suspense fallback={null}>
           <HistoricalMap wars={wars} selected={selected} onSelect={setSelected} />
@@ -55,7 +56,7 @@ export function Landing() {
       </div>
 
       <WarCard war={selected} onOpen={() => openWar(selected)} />
-      <HorizontalTimeline selected={selected} onSelect={setSelected} />
+      <HorizontalTimeline selected={selected} onSelect={setSelected} onExtraRows={setExtraRows} />
     </div>
   )
 }
@@ -142,7 +143,7 @@ const yearLabel = (y: number, lang: 'zh' | 'en') => (y > 0 ? `${y}` : lang === '
  *   is as easy to click as a two-century one
  * - the selected war gets a red needle through all lanes, echoing the map pin
  */
-function HorizontalTimeline({ selected, onSelect }: { selected: War; onSelect: (w: War) => void }) {
+function HorizontalTimeline({ selected, onSelect, onExtraRows }: { selected: War; onSelect: (w: War) => void; onExtraRows: (n: number) => void }) {
   const { l, lang } = useT()
   const lanes = areas.filter((a) => wars.some((w) => w.area === a.id))
   const GAP = 0.7 // width of a fold, in century slots
@@ -188,7 +189,7 @@ function HorizontalTimeline({ selected, onSelect }: { selected: War; onSelect: (
   const px = (p: number) => (p / 100) * trackW
   const boundAfter = (at: number) => Math.min(100, ...layout.folds.map((f) => pct(f.at)).filter((f) => f > at))
   const boundBefore = (at: number) => Math.max(0, ...layout.folds.map((f) => pct(f.at + GAP)).filter((f) => f < at))
-  const isFlipped = (w: War) => boundAfter(x(w.startYear)) - x(w.startYear) < 12
+  const isFlipped = (w: War) => boundAfter(x(w.startYear)) - x(w.startYear) < 16
   const fit = (lane: War[], i: number) => {
     const w = lane[i]
     const at = x(w.startYear)
@@ -210,6 +211,21 @@ function HorizontalTimeline({ selected, onSelect }: { selected: War; onSelect: (
     }
     return { flip, room: px(at) - start }
   }
+  /** Wars of one lane, stacked into rows so that no tag has less room than it needs. */
+  const ROW_ROOM = 150
+  const rowsOf = (laneWars: War[]) => {
+    const rows: War[][] = []
+    for (const w of laneWars) {
+      const at = px(x(w.startYear))
+      const row = rows.find((r) => at - px(x(r[r.length - 1].startYear)) >= ROW_ROOM)
+      if (row) row.push(w)
+      else rows.push([w])
+    }
+    return rows
+  }
+  const laneRows = lanes.map((a) => rowsOf(wars.filter((w) => w.area === a.id)))
+  const extra = laneRows.reduce((n, r) => n + r.length - 1, 0)
+  useEffect(() => onExtraRows(extra), [extra, onExtraRows])
   const foldLabel = (f: { from: number; to: number }) =>
     f.from === f.to
       ? centuryLabel(f.from, lang)
@@ -226,15 +242,14 @@ function HorizontalTimeline({ selected, onSelect }: { selected: War; onSelect: (
           ))}
           <div className="tl-needle" style={{ left: `${x(selected.startYear)}%` }} />
         </div>
-        {lanes.map((a) => (
-          <div key={a.id} className="tl-lane">
+        {lanes.map((a, li) => (
+          <div key={a.id} className="tl-lane" style={{ height: `${2.6 * laneRows[li].length}rem` }}>
             <span className="tl-lane-name" style={{ color: a.color }}>
               {l(a.name)}
             </span>
-            <div className="tl-track">
-              {wars
-                .filter((w) => w.area === a.id)
-                .map((w, i, laneWars) => {
+            {laneRows[li].map((laneWars, row, rows) => (
+            <div key={row} className="tl-track" style={{ top: `${row * 2.6}rem`, height: '2.6rem', borderBottomStyle: row < rows.length - 1 ? 'none' : undefined }}>
+              {laneWars.map((w, i) => {
                   const left = x(w.startYear)
                   const span = Math.max(0.25, x(w.endYear) - left)
                   const on = w.id === selected.id
@@ -257,6 +272,7 @@ function HorizontalTimeline({ selected, onSelect }: { selected: War; onSelect: (
                   )
                 })}
             </div>
+            ))}
           </div>
         ))}
         <div className="tl-axis">

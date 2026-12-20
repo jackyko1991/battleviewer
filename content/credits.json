@@ -29,6 +29,20 @@
       "changes": "Resized to 1600px, converted to RGB, recompressed"
     },
     {
+      "file": "app/public/art/mongol-empire-chinggis-portrait.jpg",
+      "title": {
+        "zh": "《元代帝后像冊》成吉思汗像（13–14 世紀）",
+        "en": "Portrait of Chinggis Khan, Yuan imperial portrait album (13th–14th c.)"
+      },
+      "holder": {
+        "zh": "國立故宮博物院",
+        "en": "National Palace Museum, Taipei"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:YuanEmperorAlbumGenghisPortrait.jpg",
+      "license": "Public domain",
+      "changes": "Resized to 1400px, recompressed"
+    },
+    {
       "file": "app/public/textures/grass_ground_diff_1k.jpg",
       "title": {
         "zh": "Poly Haven〈草地〉",
@@ -181,6 +195,20 @@
       "source": "https://registry.opendata.aws/terrain-tiles/",
       "license": "Open data, attribution required (see source)",
       "changes": "Zoom-8 Terrarium tiles mosaicked, reprojected to Natural Earth I, hillshaded and tinted by altitude (tools/map/build_theatre_relief.py)"
+    },
+    {
+      "file": "app/public/terrain/xiangyang.bin",
+      "title": {
+        "zh": "襄樊戰場地形高程（1:1）",
+        "en": "Xiangyang–Fancheng battlefield elevation (true scale)"
+      },
+      "holder": {
+        "zh": "© DLR e.V. 2010–2014 及 © Airbus Defence and Space GmbH 2014–2018，由歐盟哥白尼計劃（ESA）提供",
+        "en": "© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA"
+      },
+      "source": "https://registry.opendata.aws/copernicus-dem/",
+      "license": "Copernicus DEM GLO-30 licence (free use and redistribution with attribution)",
+      "changes": "Two 1° tiles mosaicked, reprojected to a local transverse Mercator at 50 m, median-filtered to remove buildings and canopy, stored as decimetres (tools/terrain/build_battle_dem.py)"
     }
   ]
 }

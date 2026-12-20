@@ -226,9 +226,9 @@ h1, h2, .brush-heading, .tl-head { font-family: var(--display); }
 .tl-tag:focus-visible { outline: 2px solid rgba(168, 50, 31, 0.5); outline-offset: 2px; }
 .tl-needle { position: absolute; top: -0.2rem; bottom: 1.35rem; width: 0; border-left: 1.5px solid #a8321f; transform: translateX(-0.75px); transition: left 0.5s ease; }
 .tl-needle::before { content: ''; position: absolute; top: -4px; left: -5px; border: 4.5px solid transparent; border-top: 6px solid #a8321f; }
-.tl-lane { position: relative; height: 2.6rem; }
+.tl-lane { position: relative; height: 2.6rem; flex: none; }
 .tl-lane-name { position: absolute; left: -10rem; width: 9.2rem; top: 0.55rem; font-size: 0.82rem; letter-spacing: 0.14em; font-weight: 700; font-family: 'Cinzel', 'LXGW WenKai TC', serif; }
-.tl-track { position: absolute; inset: 0; border-bottom: 1px solid rgba(74, 58, 38, 0.18); }
+.tl-track { position: absolute; left: 0; right: 0; border-bottom: 1px solid rgba(74, 58, 38, 0.18); }
 .tl-war { position: absolute; top: 0; bottom: 0; right: 0; pointer-events: none; }
 .tl-span { position: absolute; left: 0; bottom: -1px; height: 3px; background: var(--c); opacity: 0.75; }
 .tl-node { position: absolute; left: -5px; bottom: -5px; width: 9px; height: 9px; background: var(--c); transform: rotate(45deg); border: 1.5px solid #fdf8ea; box-shadow: 0 0 0 1px var(--c); }
@@ -370,7 +370,7 @@ html[lang='en'] .home-card-body h2 { font-size: clamp(1.05rem, 1.25vw, 1.35rem);
 .strat-places li:hover { border-color: var(--seal, #b5432f); }
 .strat-sources { font-size: 0.78rem; color: var(--ink-soft); margin: 0; }
 .strat-sources span { letter-spacing: 0.15em; margin-right: 0.3rem; }
-.strat-campaigns { flex: none; border-top: 1px solid rgba(43, 37, 32, 0.18); padding: 0.6rem 1.3rem 0.8rem; background: rgba(255, 255, 255, 0.25); }
+.strat-campaigns { flex: 0 1 auto; max-height: 42%; overflow-y: auto; border-top: 1px solid rgba(43, 37, 32, 0.18); padding: 0.6rem 1.3rem 0.8rem; background: rgba(255, 255, 255, 0.25); }
 .strat-campaigns h3 { margin: 0 0 0.4rem; font-size: 0.75rem; letter-spacing: 0.3em; color: var(--ink-soft); font-weight: 600; }
 .strat-campaigns ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 .strat-campaigns li { display: flex; align-items: center; gap: 0.7rem; padding: 0.4rem 0.6rem; border: 1px solid rgba(43, 37, 32, 0.15); border-left: 3px solid transparent; transition: border-color 0.2s, background 0.2s; }
@@ -378,7 +378,7 @@ html[lang='en'] .home-card-body h2 { font-size: clamp(1.05rem, 1.25vw, 1.35rem);
 .strat-campaigns li > div { flex: 1; min-width: 0; }
 .strat-campaigns .campaign-date { display: block; font-size: 0.75rem; color: var(--seal, #b5432f); }
 .strat-campaigns strong { font-size: 0.95rem; letter-spacing: 0.04em; }
-.strat-campaigns p { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strat-campaigns p { margin: 0.1rem 0 0; font-size: 0.78rem; line-height: 1.45; color: var(--ink-soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .strat-campaigns .btn-seal { padding: 0.3rem 0.7rem; font-size: 0.85rem; white-space: nowrap; }
 .strat-campaigns .soon-tag { font-size: 0.75rem; white-space: nowrap; }
 .strat-timeline { display: flex; align-items: center; gap: 1.4rem; padding: 0.3rem 1.4rem 0.5rem; border-top: 1px solid rgba(43, 37, 32, 0.18); background: var(--card); }

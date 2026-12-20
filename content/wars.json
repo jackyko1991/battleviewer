@@ -320,6 +320,237 @@
       ]
     },
     {
+      "id": "mongol-empire",
+      "title": {
+        "zh": "蒙古帝國的征服",
+        "en": "The Mongol Empire"
+      },
+      "period": {
+        "zh": "1206–1294",
+        "en": "1206–1294"
+      },
+      "startYear": 1206,
+      "endYear": 1294,
+      "region": {
+        "zh": "歐亞",
+        "en": "Eurasia"
+      },
+      "area": "east-asia",
+      "location": [
+        47.2,
+        102.79
+      ],
+      "sides": [
+        {
+          "id": "mongol",
+          "name": {
+            "zh": "蒙古",
+            "en": "Mongols"
+          },
+          "banner": {
+            "kind": "tug",
+            "color": "#f4f1e8"
+          },
+          "confidence": "sourced",
+          "note": {
+            "zh": "九斿白纛：以白色馬尾製成的軍旗（禿黑），成吉思汗即位時所立。",
+            "en": "The nine-tailed white standard (tug) of white horse-hair, raised at Chinggis Khan's enthronement in 1206."
+          }
+        },
+        {
+          "id": "jin",
+          "name": {
+            "zh": "金",
+            "en": "Jin"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#c9a227",
+            "fg": "#3a2a12",
+            "emblem": "char",
+            "char": "金",
+            "script": "fangsong"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "金朝於1202年改定德運為「土德」，土色尚黃，故以黃色示意；實際軍旗形制無可靠圖像。",
+            "en": "In 1202 the Jin re-declared their dynastic element as earth (土德), whose colour is yellow; no reliable image of their field banners survives, so this is illustrative."
+          }
+        },
+        {
+          "id": "mamluk",
+          "name": {
+            "zh": "馬木留克",
+            "en": "Mamluks"
+          },
+          "banner": {
+            "kind": "field",
+            "color": "#d9b23a",
+            "emblem": "none"
+          },
+          "confidence": "inferred",
+          "note": {
+            "zh": "馬木留克蘇丹的旗幟以黃色為主，見於當時的阿拉伯文記載。",
+            "en": "Arabic sources of the period describe the Mamluk sultans' banners as yellow."
+          }
+        }
+      ],
+      "summary": {
+        "zh": "成吉思汗於1206年統一蒙古諸部，他與子孫在不到七十年間征服了從朝鮮半島到東歐、從西伯利亞到波斯灣的廣大土地，建立史上面積最大的陸上帝國。帝國在1260年後分裂為四大汗國，並在日本、埃及與越南遇到了征服的極限。",
+        "en": "Chinggis Khan united the Mongol tribes in 1206, and within seventy years he and his heirs conquered lands from Korea to eastern Europe and from Siberia to the Persian Gulf: the largest contiguous land empire in history. After 1260 it split into four khanates, and it met the limits of conquest in Japan, Egypt and Vietnam."
+      },
+      "art": "art/mongol-empire-chinggis-portrait.jpg",
+      "artFocus": "50% 30%",
+      "palette": "#3e5a74",
+      "theme": "parchment",
+      "campaigns": [
+        {
+          "id": "yehuling",
+          "battle": null,
+          "title": {
+            "zh": "野狐嶺之戰",
+            "en": "Battle of Yehuling"
+          },
+          "date": {
+            "zh": "1211年",
+            "en": "1211"
+          },
+          "teaser": {
+            "zh": "成吉思汗伐金，在長城外擊潰金軍主力。",
+            "en": "Chinggis Khan breaks the Jin field army beyond the Great Wall."
+          }
+        },
+        {
+          "id": "kalka",
+          "battle": null,
+          "title": {
+            "zh": "迦勒迦河之戰",
+            "en": "Battle of the Kalka River"
+          },
+          "date": {
+            "zh": "1223年",
+            "en": "1223"
+          },
+          "teaser": {
+            "zh": "哲別與速不台以佯退誘敵，大敗羅斯諸公。",
+            "en": "Jebe and Subutai lure the Rus' princes into a feigned retreat and rout them."
+          }
+        },
+        {
+          "id": "legnica",
+          "battle": null,
+          "title": {
+            "zh": "列格尼卡之戰",
+            "en": "Battle of Legnica"
+          },
+          "date": {
+            "zh": "1241年",
+            "en": "1241"
+          },
+          "teaser": {
+            "zh": "蒙古偏師在波蘭擊敗西里西亞公亨利二世。",
+            "en": "A Mongol flanking force defeats Duke Henry II of Silesia in Poland."
+          }
+        },
+        {
+          "id": "mohi",
+          "battle": null,
+          "title": {
+            "zh": "莫希之戰",
+            "en": "Battle of Mohi"
+          },
+          "date": {
+            "zh": "1241年",
+            "en": "1241"
+          },
+          "teaser": {
+            "zh": "速不台夜渡賽約河，包圍並殲滅匈牙利大軍。",
+            "en": "Subutai crosses the Sajó by night, surrounds the Hungarian camp and destroys its army."
+          }
+        },
+        {
+          "id": "baghdad-1258",
+          "battle": null,
+          "title": {
+            "zh": "巴格達之圍",
+            "en": "Siege of Baghdad"
+          },
+          "date": {
+            "zh": "1258年",
+            "en": "1258"
+          },
+          "teaser": {
+            "zh": "旭烈兀攻陷巴格達，阿拔斯哈里發政權告終。",
+            "en": "Hülegü takes Baghdad and ends the Abbasid caliphate there."
+          }
+        },
+        {
+          "id": "diaoyu",
+          "battle": null,
+          "title": {
+            "zh": "釣魚城之戰",
+            "en": "Siege of Diaoyu Fortress"
+          },
+          "date": {
+            "zh": "1259年",
+            "en": "1259"
+          },
+          "teaser": {
+            "zh": "大汗蒙哥死於此城下。",
+            "en": "Where the Great Khan Möngke died."
+          }
+        },
+        {
+          "id": "ain-jalut",
+          "battle": null,
+          "title": {
+            "zh": "阿音札魯特之戰",
+            "en": "Battle of Ain Jalut"
+          },
+          "date": {
+            "zh": "1260年",
+            "en": "1260"
+          },
+          "teaser": {
+            "zh": "馬木留克擊敗怯的不花，蒙古西進止步。",
+            "en": "The Mamluks defeat Kitbuqa and halt the Mongol advance west."
+          }
+        },
+        {
+          "id": "xiangyang",
+          "battle": "xiangyang",
+          "title": {
+            "zh": "襄樊之戰",
+            "en": "Siege of Xiangyang–Fancheng"
+          },
+          "date": {
+            "zh": "1268–1273年",
+            "en": "1268–1273"
+          },
+          "teaser": {
+            "zh": "六年圍城、水路封鎖與回回砲：南宋門戶的陷落。",
+            "en": "Six years of blockade, river war and counterweight trebuchets: the fall of the Song's gateway."
+          }
+        },
+        {
+          "id": "hakata-1274",
+          "battle": null,
+          "title": {
+            "zh": "蒙古襲來（博多灣）",
+            "en": "Mongol invasions of Japan (Hakata Bay)"
+          },
+          "date": {
+            "zh": "1274、1281年",
+            "en": "1274, 1281"
+          },
+          "teaser": {
+            "zh": "元與高麗大軍兩度渡海，都在博多灣受阻。",
+            "en": "Twice the Yuan and Goryeo cross the sea, and twice they are stopped at Hakata Bay."
+          }
+        }
+      ]
+    },
+    {
       "id": "song-yuan",
       "title": {
         "zh": "宋元戰爭",

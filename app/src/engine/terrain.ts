@@ -1,24 +1,65 @@
 import type { Battle, Vec2 } from '../schema/battle'
 
 /**
- * Procedural placeholder terrain built from battle.terrain, following the plan's
- * "DEM is reference, not truth" rules: smooth hills, a river carved below a flat
- * water level, and flat pads under structures. A DEM-derived heightmap will
- * replace `baseHeight` later; the carving/pad logic stays.
+ * Battle ground. With a DEM (real relief from `pixi run dem`, true scale, 1 unit = 100 m) the
+ * ground is the measured surface; without one it falls back to procedural hills. Either way the
+ * rivers are carved to their period channel below a flat water level, and the ground is
+ * terraced flat under cities and forts.
  */
 export type HeightFn = (x: number, z: number) => number
 
-/** Vertical relief multiplier: hills are drawn taller than life so the ground reads at battle-map zoom. */
+/** Vertical exaggeration for the procedural fallback only; DEM ground is true scale. */
 export const RELIEF = 2.4
 
-export function makeHeightFn(b: Battle): HeightFn {
+/** A loaded heightmap: metres above sea level on a regular grid in map units. */
+export type Dem = { cols: number; rows: number; cell: number; x0: number; z0: number; m: Float32Array }
+
+const demCache = new Map<string, Promise<Dem>>()
+export function loadDem(name: string): Promise<Dem> {
+  let p = demCache.get(name)
+  if (!p) {
+    const base = `${import.meta.env.BASE_URL}terrain/${name}`
+    p = Promise.all([fetch(`${base}.json`).then((r) => r.json()), fetch(`${base}.bin`).then((r) => r.arrayBuffer())]).then(
+      ([meta, buf]) => {
+        const q = new Uint16Array(buf)
+        const m = new Float32Array(q.length)
+        for (let i = 0; i < q.length; i++) m[i] = meta.base_m + q[i] / 10
+        return { cols: meta.cols, rows: meta.rows, cell: meta.cell, x0: meta.x0, z0: meta.z0, m }
+      },
+    )
+    demCache.set(name, p)
+  }
+  return p
+}
+
+/** Bilinear sample of a DEM in metres (clamped at the edges). */
+export function sampleDem(d: Dem, x: number, z: number): number {
+  const fx = Math.max(0, Math.min(d.cols - 1.001, (x - d.x0) / d.cell - 0.5))
+  const fz = Math.max(0, Math.min(d.rows - 1.001, (z - d.z0) / d.cell - 0.5))
+  const i = Math.floor(fx)
+  const j = Math.floor(fz)
+  const u = fx - i
+  const v = fz - j
+  const a = d.m[j * d.cols + i]
+  const b = d.m[j * d.cols + i + 1]
+  const c = d.m[(j + 1) * d.cols + i]
+  const e = d.m[(j + 1) * d.cols + i + 1]
+  return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v
+}
+
+export function makeHeightFn(b: Battle, dem?: Dem): HeightFn {
   const { riverWidth, waterLevel, hills } = b.terrain
-  const river = riverPath(b)
+  const channels = [{ path: riverPath(b), half: riverWidth / 2 }, ...b.terrain.tributaries.map((t) => ({ path: catmullRom(t.path, 12), half: t.width / 2 }))]
   const pads = b.structures.filter((s) => s.kind !== 'bridge' && s.kind !== 'spring')
-  const bankLevel = waterLevel + 0.6
-  const half = riverWidth / 2
+  // true scale with a DEM: a 6 m channel and banks shelving over ~150 m; the procedural ground keeps its old, exaggerated profile
+  const real = !!dem
+  const depth = real ? 0.06 : 1.2
+  const bankW = real ? 1.5 : 9
+  const bankLevel = waterLevel + (real ? 0.02 : 0.6)
+  const padRamp = real ? 1.2 : 4
 
   const baseHeight = (x: number, z: number) => {
+    if (dem) return waterLevel + (sampleDem(dem, x, z) - b.terrain.demWaterM) / 100
     let h = bankLevel + 0.4 * Math.sin(x * 0.05) * Math.cos(z * 0.04) + 0.25 * Math.sin(x * 0.13 + z * 0.09)
     for (const hl of hills) {
       const d2 = ((x - hl.pos[0]) ** 2 + (z - hl.pos[1]) ** 2) / (hl.radius * hl.radius)
@@ -26,30 +67,81 @@ export function makeHeightFn(b: Battle): HeightFn {
       h += hl.height * RELIEF * Math.exp(-d2 * 2.2) * (1 + 0.18 * fbm(x * 0.09 + hl.pos[0], z * 0.09))
     }
     // rolling country away from the flood plain
-    const away = smoothstep(half + 14, half + 60, distToPolyline(x, z, river))
+    const away = smoothstep(riverWidth / 2 + 14, riverWidth / 2 + 60, distToPolyline(x, z, channels[0].path))
     h += away * (2.6 * Math.max(0, fbm(x * 0.018 + 3.1, z * 0.018 - 1.7) + 0.15))
     return h
   }
 
-  const padLevel = pads.map((p) => Math.max(bankLevel, baseHeight(p.pos[0], p.pos[1])))
-  return (x, z) => {
+  const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.03 : 0), baseHeight(p.pos[0], p.pos[1])))
+  let distAt: ((ci: number, x: number, z: number) => number) | null = null
+  const dist = (ci: number, x: number, z: number) => (distAt ? distAt(ci, x, z) : distToPolyline(x, z, channels[ci].path))
+  const full: HeightFn = (x, z) => {
     let h = baseHeight(x, z)
     // terrace pads under cities/forts at their own ground level (a fort on a hill stays on top)
     pads.forEach((p, i) => {
       const dx = Math.max(0, Math.abs(x - p.pos[0]) - p.size[0] / 2)
       const dz = Math.max(0, Math.abs(z - p.pos[1]) - p.size[1] / 2)
-      const t = smoothstep(0, 4, Math.hypot(dx, dz))
+      const t = smoothstep(0, padRamp, Math.hypot(dx, dz))
       h = lerp(padLevel[i], h, t)
     })
-    // carve the river: a bed below the water, then a shelving mud bank rising to the plain
-    const d = distToPolyline(x, z, river)
-    if (d < half + 9) {
-      const bed = waterLevel - 1.2
-      if (d < half) h = lerp(bed, waterLevel - 0.15, smoothstep(half * 0.15, half, d))
-      else h = lerp(waterLevel - 0.15, Math.max(h, bankLevel), smoothstep(half, half + 9, d) ** 0.8)
+    // carve each channel: a bed below the water, then a shelving bank rising to the plain
+    for (let ci = 0; ci < channels.length; ci++) {
+      const ch = channels[ci]
+      const d = dist(ci, x, z)
+      if (d >= ch.half + bankW) continue
+      const bed = waterLevel - depth
+      if (d < ch.half) h = Math.min(h, lerp(bed, waterLevel - depth * 0.12, smoothstep(ch.half * 0.15, ch.half, d)))
+      else h = Math.min(h, lerp(waterLevel - depth * 0.12, Math.max(h, bankLevel), smoothstep(ch.half, ch.half + bankW, d) ** 0.8))
+    }
+    // with real relief, anything left below the water (old channels, modern reservoir) becomes shoal just above it
+    if (real) {
+      let inChannel = false
+      for (let ci = 0; ci < channels.length; ci++) if (dist(ci, x, z) < channels[ci].half + 0.2) inChannel = true
+      if (!inChannel && h < waterLevel + 0.012) h = waterLevel + 0.012 + Math.max(0, h - waterLevel) * 0.3
     }
     return h
   }
+  if (!dem) return full
+  // bake once onto a grid twice as fine as the DEM (rivers stay crisp), then sample bilinearly
+  const cell = dem.cell / 2
+  const cols = dem.cols * 2
+  const rows = dem.rows * 2
+  // distance fields: each segment only touches the cells near it
+  const fields = channels.map((ch) => {
+    const f = new Float32Array(cols * rows).fill(1e9)
+    const reach = ch.half + bankW + cell * 2
+    for (let k = 0; k < ch.path.length - 1; k++) {
+      const [ax, az] = ch.path[k]
+      const [bx, bz] = ch.path[k + 1]
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach - dem.x0) / cell))
+      const i1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx) + reach - dem.x0) / cell))
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - reach - dem.z0) / cell))
+      const j1 = Math.min(rows - 1, Math.ceil((Math.max(az, bz) + reach - dem.z0) / cell))
+      const vx = bx - ax
+      const vz = bz - az
+      const vv = vx * vx + vz * vz || 1
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const x = dem.x0 + (i + 0.5) * cell
+          const z = dem.z0 + (j + 0.5) * cell
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / vv))
+          const d = Math.hypot(x - (ax + t * vx), z - (az + t * vz))
+          const idx = j * cols + i
+          if (d < f[idx]) f[idx] = d
+        }
+    }
+    return f
+  })
+  distAt = (ci, x, z) => {
+    const i = Math.max(0, Math.min(cols - 1, Math.floor((x - dem.x0) / cell)))
+    const j = Math.max(0, Math.min(rows - 1, Math.floor((z - dem.z0) / cell)))
+    return fields[ci][j * cols + i]
+  }
+  const m = new Float32Array(cols * rows)
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) m[j * cols + i] = full(dem.x0 + (i + 0.5) * cell, dem.z0 + (j + 0.5) * cell)
+  distAt = null
+  const baked: Dem = { cols, rows, cell, x0: dem.x0, z0: dem.z0, m }
+  return (x, z) => sampleDem(baked, x, z)
 }
 
 const pathCache = new WeakMap<Battle, Vec2[]>()

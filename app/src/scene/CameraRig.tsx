@@ -13,7 +13,18 @@ import type { Phase } from '../schema/battle'
 /** Event the compass dispatches to swing the view back to north-up. */
 export const NORTH_EVENT = 'bv:north-up'
 
-export function CameraRig({ phase, height, compass }: { phase: Phase; height: HeightFn; compass?: React.RefObject<HTMLElement | SVGElement | null> }) {
+export function CameraRig({
+  phase,
+  height,
+  compass,
+  minDistance = 8,
+}: {
+  phase: Phase
+  height: HeightFn
+  compass?: React.RefObject<HTMLElement | SVGElement | null>
+  /** Closest zoom (map units): ~8 m on a true-scale battle, 800 m on the old exaggerated map. */
+  minDistance?: number
+}) {
   const controls = useRef<MapControlsImpl>(null!)
   const camera = useThree((s) => s.camera)
   const keys = useRef(new Set<string>())
@@ -100,6 +111,12 @@ export function CameraRig({ phase, height, compass }: { phase: Phase; height: He
       }
     }
     c.update()
+    // keep the camera above the ground (close-ups at true scale can dip into a hillside)
+    const floor = height(camera.position.x, camera.position.z) + minDistance * 0.25
+    if (camera.position.y < floor) camera.position.y = floor
+    // keep the pivot on the ground as it pans over hills
+    const gy = height(c.target.x, c.target.z)
+    c.target.y += (gy - c.target.y) * 0.2
     // compass: north (-z) relative to the view direction; screen-up is the camera's forward
     if (compass?.current) {
       const fx = c.target.x - camera.position.x
@@ -117,7 +134,9 @@ export function CameraRig({ phase, height, compass }: { phase: Phase; height: He
       makeDefault
       enableDamping
       dampingFactor={0.12}
-      minDistance={8}
+      minDistance={minDistance}
+      zoomSpeed={minDistance < 1 ? 3 : 1}
+      zoomToCursor={minDistance < 1}
       maxDistance={260}
       maxPolarAngle={1.32}
       screenSpacePanning={false}

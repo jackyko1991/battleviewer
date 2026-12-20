@@ -130,10 +130,19 @@ export const Battle = z.object({
   structures: z.array(Structure).default([]),
   supplyRoutes: z.array(SupplyRoute).default([]),
   terrain: z.object({
-    // procedural placeholder until the DEM pipeline lands
     waterLevel: z.number(),
+    /** Main river centreline and its low-water channel width (map units). */
     river: z.array(Vec2).min(2),
     riverWidth: z.number().positive(),
+    /** Side rivers carved into the ground like the main one. */
+    tributaries: z.array(z.object({ path: z.array(Vec2).min(2), width: z.number().positive() })).default([]),
+    /**
+     * Real relief: a heightmap built by `pixi run dem` (app/public/terrain/<dem>.bin/.json), at true
+     * scale. `demWaterM` is the elevation (m) taken as the water surface (waterLevel).
+     */
+    dem: z.string().optional(),
+    demWaterM: z.number().default(0),
+    /** Procedural hills, used only without a DEM. */
     hills: z.array(z.object({ pos: Vec2, radius: z.number(), height: z.number() })).default([]),
   }),
   phases: z.array(Phase).min(1),
