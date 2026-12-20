@@ -385,13 +385,15 @@
           },
           "banner": {
             "kind": "field",
-            "color": "#d9b23a",
-            "emblem": "none"
+            "color": "#f2c544",
+            "fg": "#fffaf0",
+            "emblem": "crescent",
+            "fly": "tongues"
           },
           "confidence": "inferred",
           "note": {
-            "zh": "馬木留克蘇丹的旗幟以黃色為主，見於當時的阿拉伯文記載。",
-            "en": "Arabic sources of the period describe the Mamluk sultans' banners as yellow."
+            "zh": "黃底白新月、旗尾分叉成兩舌，依1375年《加泰隆尼亞地圖集》繪於開羅等馬木留克城市上的旗幟；阿拉伯文史料亦記蘇丹旗以黃色為主。",
+            "en": "Yellow with a white crescent and a two-tongued fly, after the flag the Catalan Atlas (1375) draws over Cairo and other Mamluk cities; Arabic sources also describe the sultans' banners as yellow."
           }
         }
       ],

@@ -411,10 +411,11 @@ function StrategicMap(props: {
   // right / left / top / bottom, dropped if all four collide.
   type Box = [number, number, number, number]
   type MoveLabel = { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
-  const { labels, moveLabels, terrainLabels, endIds } = useMemo(() => {
-    const out = new Map<string, 'r' | 'l' | 't' | 'b'>()
+  const { labels, moveLabels, terrainLabels, endIds, shortIds } = useMemo(() => {
+    const out = new Map<string, LabelSide>()
+    const shortOut = new Set<string>()
     const moveOut: MoveLabel[] = []
-    if (!strategy) return { labels: out, moveLabels: moveOut, terrainLabels: new Set<string>(), endIds: new Set<string>() }
+    if (!strategy) return { labels: out, moveLabels: moveOut, terrainLabels: new Set<string>(), endIds: new Set<string>(), shortIds: shortOut }
     const boxes: Box[] = []
     const width = (txt: string, px: number) => [...txt].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e80 ? px : px * 0.52), 0)
     const hits = (b: Box) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])
@@ -422,9 +423,11 @@ function StrategicMap(props: {
     // the legend floats over the map in screen space; reserve its box in zoomed-map space
     const lh = legendHeight(strategy)
     boxes.push([LEGEND_X - view.x, size.h - LEGEND_X - lh - view.y, LEGEND_X + LEGEND_W - view.x, size.h - LEGEND_X - view.y])
+    const markers: Box[] = []
     for (const p of strategy.places) {
       const [x, y] = scr(p.at)
       boxes.push([x - 7, y - 7, x + 7, y + 7])
+      markers.push([x - 7, y - 7, x + 7, y + 7])
     }
     const routes = (phase?.moves ?? []).map((m) => smooth(m.path.map(scr), 12))
     for (const r of routes) {
@@ -449,32 +452,47 @@ function StrategicMap(props: {
     }
     const prio = (p: Place) => (focus.has(p.id) || hover === p.id || isEnd(p) ? 0 : p.kind === 'capital' ? 1 : p.kind === 'battle' ? 2 : 3)
     // markers are already reserved; a label may not cover any marker but its own
-    const placeName = (p: Place) => {
+    const placeName = (p: Place, text = l(p.name), last = true): boolean => {
       const pr = prio(p)
-      if (pr === 1 && k < 1.3) return
-      if (pr >= 2 && k < 2.6) return
+      if (pr === 1 && k < 1.3) return true
+      if (pr >= 2 && k < 2.6) return true
       const [x, y] = scr(p.at)
-      const w = width(l(p.name), pr === 0 ? 15 : 12.5)
+      const w = width(text, pr === 0 ? 15 : 12.5)
       const h = pr === 0 ? 17 : 14
-      const box = (side: 'r' | 'l' | 't' | 'b'): Box =>
+      const box = (side: LabelSide): Box =>
         side === 'r' ? [x + 9, y - h / 2, x + 11 + w, y + h / 2]
         : side === 'l' ? [x - 11 - w, y - h / 2, x - 9, y + h / 2]
         : side === 't' ? [x - w / 2, y - 12 - h, x + w / 2, y - 8]
-        : [x - w / 2, y + 8, x + w / 2, y + 12 + h]
-      const sides = [p.label, ...(['r', 'l', 't', 'b'] as const).filter((sd) => sd !== p.label)]
+        : side === 'b' ? [x - w / 2, y + 8, x + w / 2, y + 12 + h]
+        : side === 'tr' ? [x + 5, y - 9 - h, x + 7 + w, y - 5]
+        : side === 'tl' ? [x - 7 - w, y - 9 - h, x - 5, y - 5]
+        : side === 'br' ? [x + 5, y + 5, x + 7 + w, y + 9 + h]
+        : [x - 7 - w, y + 5, x - 5, y + 9 + h]
+      // the four sides first, then the corners for crowded spots
+      const sides: LabelSide[] = [p.label, ...(['r', 'l', 't', 'b', 'tr', 'tl', 'br', 'bl'] as const).filter((sd) => sd !== p.label)]
       // this phase's places always keep a label (on their preferred side if every side is taken)
+      // covering another place's marker hides that place: far worse than crossing a route or a label
+      const area = (b: Box, o: Box) => Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1]))
+      const own = markers[strategy.places.indexOf(p)]
       const overlap = (b: Box) =>
-        boxes.reduce((a, o) => a + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1])), 0)
+        boxes.reduce((a, o) => a + area(b, o), 0) + markers.reduce((a, o) => (o === own ? a : a + 40 * area(b, o)), 0)
       const side =
         sides.find((sd) => !hits(box(sd))) ??
-        (pr === 0 ? sides.reduce((best, sd) => (overlap(box(sd)) < overlap(box(best)) ? sd : best)) : undefined)
-      if (!side) return
+        (pr === 0 && last ? sides.reduce((best, sd) => (overlap(box(sd)) < overlap(box(best)) ? sd : best)) : undefined)
+      if (!side) return false
       out.set(p.id, side)
+      if (text !== l(p.name)) shortOut.add(p.id)
       boxes.push(box(side))
+      return true
+    }
+    // in a crowded spot, drop a bracketed alias (桃里寺（大不里士） → 桃里寺) before covering anything
+    const placeAny = (p: Place) => {
+      const short = shortName(l(p.name))
+      if (short === l(p.name) || !placeName(p, l(p.name), false)) placeName(p, short)
     }
     // this phase's names go before the move labels, so those route round them
     const ordered = [...strategy.places].sort((a, b) => prio(a) - prio(b))
-    for (const p of ordered) if (prio(p) === 0) placeName(p)
+    for (const p of ordered) if (prio(p) === 0) placeAny(p)
     ;(phase?.moves ?? []).forEach((m, i) => {
       const r = routes[i]
       const w = width(l(m.label), 14) + 6
@@ -513,7 +531,7 @@ function StrategicMap(props: {
       boxes.push(pick.box)
       moveOut.push({ x: pick.lab.x / k, y: pick.lab.y / k, anchor: pick.lab.anchor })
     })
-    for (const p of ordered) if (prio(p) > 0) placeName(p)
+    for (const p of ordered) if (prio(p) > 0) placeAny(p)
     // terrain names are background: each is shown only where it clears everything placed above
     const terrainOut = new Set<string>()
     for (const r of strategy.riverLabels) {
@@ -541,7 +559,7 @@ function StrategicMap(props: {
       terrainOut.add(tr.name.en)
       boxes.push(box)
     }
-    return { labels: out, moveLabels: moveOut, terrainLabels: terrainOut, endIds: new Set(strategy.places.filter(isEnd).map((p) => p.id)) }
+    return { labels: out, moveLabels: moveOut, terrainLabels: terrainOut, shortIds: shortOut, endIds: new Set(strategy.places.filter(isEnd).map((p) => p.id)) }
   }, [strategy, phase, focus, hover, k, view.x, view.y, size.w, size.h, l, pt])
 
   // territory: a watercolour wash each side of a frontier, clipped to the land
@@ -753,11 +771,11 @@ function StrategicMap(props: {
                 {lab && (
                   <text
                     className="strat-place-label"
-                    x={lab === 'l' ? -11 : lab === 't' || lab === 'b' ? 0 : 11}
-                    y={lab === 't' ? -12 : lab === 'b' ? 20 : 5}
-                    textAnchor={lab === 'l' ? 'end' : lab === 't' || lab === 'b' ? 'middle' : 'start'}
+                    x={LABEL_POS[lab][0]}
+                    y={LABEL_POS[lab][1]}
+                    textAnchor={LABEL_POS[lab][2]}
                   >
-                    {l(p.name)}
+                    {shortIds.has(p.id) ? shortName(l(p.name)) : l(p.name)}
                   </text>
                 )}
               </g>
@@ -770,7 +788,7 @@ function StrategicMap(props: {
         <Legend strategy={strategy} x={LEGEND_X} y={size.h - LEGEND_X} />
         <Compass x={size.w - 84} y={size.h - 92} r3d={r3d} />
         <ScaleBar projection={projection} view={view} x={222} y={size.h - 46} w={size.w} h={size.h} />
-        <Neatline projection={projection} view={view} w={size.w} h={size.h} />
+        <Neatline projection={projection} view={view} w={size.w} h={size.h} legendTop={strategy ? size.h - LEGEND_X - legendHeight(strategy) : size.h} />
       </svg>
       {plate && (
         <button className="strat-plate-btn" onClick={() => setShowPlate(true)} title={l(plate.title)}>
@@ -809,7 +827,7 @@ function fmtDeg(v: number, axis: 'lon' | 'lat') {
  * projection so the bars move and re-divide as the map is zoomed and panned. Labelled degrees
  * sit inside the inner rule at the major divisions.
  */
-function Neatline({ projection, view, w, h }: { projection: GeoProjection; view: View; w: number; h: number }) {
+function Neatline({ projection, view, w, h, legendTop }: { projection: GeoProjection; view: View; w: number; h: number; legendTop: number }) {
   const B0 = 8 // outer edge of the bar band
   const B1 = 13 // inner edge
   const mid = (B0 + B1) / 2
@@ -894,6 +912,8 @@ function Neatline({ projection, view, w, h }: { projection: GeoProjection; view:
             }
             const x0 = e.side === 'l' ? B1 : w - B1
             const dir = e.side === 'l' ? 1 : -1
+            // the legend covers the lower left: keep its latitude labels out from under it
+            if (e.side === 'l' && tk.s > legendTop - 10) return null
             return (
               <g key={`${e.side}t${tk.v}`}>
                 <line y1={tk.s} y2={tk.s} x1={x0} x2={x0 + dir * 6} stroke="#4a3a26" strokeWidth={0.9} />
@@ -1008,6 +1028,22 @@ function PlaceGlyph({ kind, color, size }: { kind: Place['kind']; color: string;
       </g>
     )
   return <circle r={r} fill={color} stroke="#fdf8ea" strokeWidth={1.2} />
+}
+
+/** a place name without its bracketed alias: 桃里寺（大不里士） → 桃里寺 */
+const shortName = (name: string) => name.replace(/\s*[（(][^）)]*[）)]\s*/, '') || name
+
+type LabelSide = 'r' | 'l' | 't' | 'b' | 'tr' | 'tl' | 'br' | 'bl'
+/** where a place name sits round its marker: x, baseline y, anchor (marker space) */
+const LABEL_POS: Record<LabelSide, [number, number, 'start' | 'middle' | 'end']> = {
+  r: [11, 5, 'start'],
+  l: [-11, 5, 'end'],
+  t: [0, -12, 'middle'],
+  b: [0, 20, 'middle'],
+  tr: [7, -9, 'start'],
+  tl: [-7, -9, 'end'],
+  br: [7, 19, 'start'],
+  bl: [-7, 19, 'end'],
 }
 
 const LEGEND_X = 26

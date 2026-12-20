@@ -6,7 +6,9 @@ export const BannerSpec = z.object({
   kind: z.enum(['field', 'tug']), // cloth banner, or horse-tail standard
   color: z.string(),
   fg: z.string().optional(),
-  emblem: z.enum(['none', 'char', 'jerusalem-cross']).default('none'),
+  emblem: z.enum(['none', 'char', 'jerusalem-cross', 'crescent']).default('none'),
+  // fly edge: plain, or cut into two rounded tongues (the Mamluk banner of the Catalan Atlas, 1375)
+  fly: z.enum(['straight', 'tongues']).default('straight'),
   char: z.string().optional(),
   // flame-shaped streamers (旒) trailing from the fly, as on Song banners in 大駕鹵簿圖書
   tails: z.number().int().min(0).max(5).default(0),

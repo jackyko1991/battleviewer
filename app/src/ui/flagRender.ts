@@ -108,7 +108,7 @@ export function renderFlag(spec: BannerSpec, flip = false): FlagSprite | null {
       )
     const top = POLE - 0.12
     const wave = (u: number, v: number) => 0.13 * Math.sin(Math.PI * 2.1 * u - 0.5 + v * 0.9) * Math.pow(u, 0.85)
-    scene.add(new THREE.Mesh(track(clothGeometry(pw, ph, top, dir, wave)), silk(tex)))
+    scene.add(new THREE.Mesh(track(clothGeometry(pw, ph, top, dir, wave)), silk(tex, spec.fly === 'tongues')))
     extent = pw + 0.25
 
     if (streamers) {

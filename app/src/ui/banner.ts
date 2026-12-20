@@ -61,10 +61,37 @@ export function drawBanner(spec: BannerSpec, w = 128, h = 160, flip = false): HT
     return c
   }
 
+  if (spec.fly === 'tongues') {
+    // two rounded tongues on the fly, split by a round-ended notch; the rest stays transparent
+    const r = h * 0.18
+    const n = h * 0.14
+    const nx = w * 0.58
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.lineTo(w - r, 0)
+    g.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2)
+    g.lineTo(nx, h / 2 - n)
+    g.arc(nx, h / 2, n, -Math.PI / 2, Math.PI / 2, true)
+    g.lineTo(w - r, h - 2 * r)
+    g.arc(w - r, h - r, r, -Math.PI / 2, Math.PI / 2)
+    g.lineTo(0, h)
+    g.closePath()
+    g.clip()
+  }
   g.fillStyle = spec.color
   g.fillRect(0, 0, w, h)
 
-  if (spec.emblem === 'char') {
+  if (spec.emblem === 'crescent') {
+    // white crescent near the hoist, horns towards the fly
+    const R = Math.min(w, h) * 0.27
+    const cx = w * 0.27
+    const cy = h / 2
+    g.fillStyle = fg
+    g.beginPath()
+    g.arc(cx, cy, R, 0, Math.PI * 2)
+    g.arc(cx + R * 0.24, cy, R * 0.76, 0, Math.PI * 2, true)
+    g.fill('evenodd')
+  } else if (spec.emblem === 'char') {
     // border band with a fine inner rule (cloth trim), not saw teeth
     const b = Math.min(w, h) * 0.09
     g.strokeStyle = fg
