@@ -17,7 +17,7 @@ For every assets-src/raw/<name>.glb it:
 It then prints a before/after table and writes app/public/assets/models/manifest.json, which the
 app reads to decide which models exist (anything missing falls back to procedural geometry).
 The category comes from the file name's first word: infantry_*, cavalry_*, tree_*, ship_*,
-tower_*, house_*, trebuchet_*, tent_* (e.g. tree_pine.glb, house_song.glb, ship_junk.glb).
+tower_*, house_*, trebuchet_*, tent_*, bridge_* (e.g. tree_pine.glb, house_song.glb, ship_junk.glb).
 """
 
 import json
@@ -43,6 +43,7 @@ CATEGORIES = {
     'house': (4.5, 1500, 1024),
     'trebuchet': (4.5, 1500, 1024),
     'tent': (3.0, 1000, 512),
+    'bridge': (2.5, 3000, 1024),
 }
 
 

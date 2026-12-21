@@ -10,7 +10,8 @@
       },
       "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments",
       "tool": "trellis",
-      "style_reference": "Xi'an city wall gates (photos supplied by the user, used as a style reference only, not as input images)"
+      "style_reference": "Xi'an city wall gates (photos supplied by the user, used as a style reference only, not as input images)",
+      "concept_pick": "concept-s32.png"
     },
     {
       "name": "tower_corner_song",
@@ -57,6 +58,123 @@
       },
       "prompt": "small Chinese courtyard house, three single-storey timber halls around a courtyard, white plaster walls, dark wooden frames, grey tiled gable roofs, a wall with a small gate",
       "tool": "trellis"
+    },
+    {
+      "name": "house_song_shop",
+      "title": {
+        "zh": "南宋臨街店屋",
+        "en": "Southern Song street shop-house"
+      },
+      "prompt": "small two-storey Chinese timber shop-house facing a street: open shop front with wooden shutters, a cloth awning and a hanging signboard, white plaster upper walls with dark timber frame, a grey tiled gable roof with gently curved ridge",
+      "tool": "trellis",
+      "concept_pick": "concept-s31.png"
+    },
+    {
+      "name": "house_song_granary",
+      "title": {
+        "zh": "南宋倉廩",
+        "en": "Southern Song granary"
+      },
+      "prompt": "long Chinese timber granary warehouse on a raised stone base, plank walls with small high vents, wide grey tiled gable roof, a wooden ramp to the door",
+      "tool": "trellis",
+      "concept_pick": "concept-s31.png"
+    },
+    {
+      "name": "house_song_cottage",
+      "title": {
+        "zh": "南宋茅屋農舍",
+        "en": "Southern Song thatched farmhouse"
+      },
+      "prompt": "small Chinese rural farmhouse: rammed-earth walls, a thick straw thatched gable roof, a small wooden door and a lattice window, a low wattle fence",
+      "tool": "trellis",
+      "concept_pick": "concept-s32.png"
+    },
+    {
+      "name": "house_song_temple",
+      "title": {
+        "zh": "南宋寺廟大殿",
+        "en": "Southern Song temple hall"
+      },
+      "prompt": "Chinese Buddhist temple main hall on a raised stone platform with steps, red columns and red lattice doors, white walls, a large grey tiled hip-and-gable roof with upturned eaves and ridge ornaments",
+      "tool": "trellis",
+      "concept_pick": "concept-s32.png"
+    },
+    {
+      "name": "tower_drum_song",
+      "title": {
+        "zh": "南宋鼓樓",
+        "en": "Southern Song drum tower"
+      },
+      "prompt": "Chinese city drum tower: a tall grey brick platform with one arched passage through it, on top a two-storey timber pavilion with red columns, a balcony and a double-eaved grey tiled hip roof",
+      "tool": "trellis",
+      "concept_pick": "concept-s32.png"
+    },
+    {
+      "name": "tower_pagoda_song",
+      "title": {
+        "zh": "南宋磚塔",
+        "en": "Southern Song brick pagoda"
+      },
+      "prompt": "Chinese octagonal brick pagoda of seven storeys, each storey with a narrow projecting tiled eave and small arched niches, pale grey-white brick, a bronze finial on top, on a stone base",
+      "tool": "trellis",
+      "concept_pick": "concept-s32.png"
+    },
+    {
+      "name": "bridge_arch_song",
+      "title": {
+        "zh": "南宋石拱橋",
+        "en": "Southern Song stone arch bridge"
+      },
+      "prompt": "Chinese single-span stone arch bridge over a stream, hump-backed, grey stone blocks, low stone balustrades along both sides, wide steps at each end",
+      "tool": "trellis",
+      "concept_pick": "concept-s32.png"
+    }
+  ],
+  "textures": [
+    {
+      "name": "street_city",
+      "title": {
+        "zh": "城內街道路面",
+        "en": "City street surface"
+      },
+      "prompt": "top-down orthographic view of an unpaved old town street: packed dry yellow-brown earth and dust, faint cart wheel ruts, a few small pebbles and scattered straw, no paving, no tiles, no bricks",
+      "saturation": 0.55
+    },
+    {
+      "name": "paving_wall",
+      "title": {
+        "zh": "城牆頂鋪磚",
+        "en": "Wall-walk brick paving"
+      },
+      "prompt": "top-down orthographic view of old worn square grey clay paving bricks laid in a grid, weathered, some cracked, moss in the joints",
+      "saturation": 0.8
+    },
+    {
+      "name": "field_rice",
+      "title": {
+        "zh": "水稻田",
+        "en": "Rice paddy"
+      },
+      "prompt": "top-down aerial view of a flooded rice paddy with straight rows of young green rice plants, muddy water showing between the rows",
+      "saturation": 0.7
+    },
+    {
+      "name": "field_millet",
+      "title": {
+        "zh": "粟田",
+        "en": "Millet field"
+      },
+      "prompt": "top-down aerial view of a dry farm field of ripening millet and wheat in straight furrows, yellow-green and ochre",
+      "saturation": 0.7
+    },
+    {
+      "name": "field_veg",
+      "title": {
+        "zh": "菜圃",
+        "en": "Vegetable plots"
+      },
+      "prompt": "top-down aerial view of small vegetable garden beds in rows, cabbages and leafy greens, narrow dark earth paths between the beds",
+      "saturation": 0.7
     }
   ]
 }

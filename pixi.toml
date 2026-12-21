@@ -33,10 +33,12 @@ dev = { cmd = "npm run dev", cwd = "app", depends-on = ["install"] }
 build = { cmd = "npm run build", cwd = "app", depends-on = ["install"] }
 test = { cmd = "npm test", cwd = "app", depends-on = ["install"] }
 preview = { cmd = "npm run preview", cwd = "app" }
+wall-texture = { cmd = "python -I tools/textures/derive_wall_texture.py", description = "City-wall stone texture in the gate tower model's stone colours" }
 layer-thumbs = { cmd = "python -I tools/terrain/build_layer_thumbs.py", description = "Render the base-map switcher thumbnails from each battle's terrain data" }
 ai-concept = { cmd = "python -I pipeline/ai/generate.py concept", description = "Concept image for an assets-src/ai/catalog.json entry (FLUX.1-schnell Space)" }
 ai-model = { cmd = "python -I pipeline/ai/generate.py model", description = "Image -> 3D model for a catalog entry (TRELLIS.2 or Stable Fast 3D Space)" }
 ai-preview = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P pipeline/ai/preview.py --", description = "Four-view contact sheet of a generated .glb (macOS Blender path)" }
+ai-texture = { cmd = "python -I pipeline/ai/texture.py", description = "Seamless ground texture from a catalog entry (local FLUX.1-schnell)" }
 ai-promote = { cmd = "python -I pipeline/ai/promote.py", description = "Copy a chosen generated model into assets-src/raw and credit it" }
 # Terrain: python pipeline/terrain/make_heightmap.py <battle-id>
 terrain = { cmd = "python pipeline/terrain/make_heightmap.py" }
@@ -51,6 +53,9 @@ python = "3.13.*"
 [feature.gen.pypi-dependencies]
 mflux = "*"
 pillow = "<12"  # Pillow 13 fails to import here (numbers._IntegralLike)
+transformers = "<5"  # mflux 0.15 loads its tokenizers the transformers 4 way
+sentencepiece = "*"
+protobuf = "*"
 
 [environments]
 gen = { features = ["gen"], no-default-feature = true }

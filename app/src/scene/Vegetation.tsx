@@ -9,6 +9,8 @@ import { ModelOr, type Instance } from './InstancedModel'
 import { coverAt, useLandCover, type LandCover } from './landcover'
 import { groundPaint } from './tactical'
 import { detailScale } from './World'
+import { BARBICAN_DEPTH, cityPlan, dirToWorld, toWorld } from '../engine/city'
+import { CITY_WALL_H } from './World'
 
 /**
  * The lived-in countryside of an illustrated campaign map (true-scale battles with traced land cover):
@@ -29,6 +31,7 @@ type P = [number, number]
 function CountrysideInner({ battle, height, land }: { battle: Battle; height: HeightFn; land: LandCover }) {
   const wl = battle.terrain.waterLevel
   const e = detailScale(battle)
+  const wallH = CITY_WALL_H * e
   const half = battle.meta.mapSize[0] / 2
 
   // ground that can take a house or a tree: dry, not too steep, not in a town, fort, moat or the water
@@ -84,61 +87,97 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         }
       }
     }
+    // farm tracks and the far ends of roads stay on easy ground: not up a hillside or onto the hills
+    // (heights are drawn with the relief exaggeration, so a steep-looking 0.3 is a gentle real grade)
+    const MAX_GRADE = 0.3
+    const MAX_CLIMB = 0.6
+    const easy = (h0: number, ax: number, az: number, bx: number, bz: number) => {
+      const hb = height(bx, bz)
+      return Math.abs(hb - height(ax, az)) <= MAX_GRADE * Math.hypot(bx - ax, bz - az) && hb - h0 <= MAX_CLIMB
+    }
     const wander = (start: P, dir: P, len: number, seed: number): P[] => {
       const pts: P[] = [start]
       let [x, z] = start
       let a = Math.atan2(dir[1], dir[0])
+      const h0 = height(x, z)
       for (let s = 0; s < len; s += 1.5) {
         a += fbm(seed + s * 0.07, seed * 0.3) * 0.35
+        const px = x
+        const pz = z
         x += Math.cos(a) * 1.5
         z += Math.sin(a) * 1.5
-        if (Math.abs(x) > half - 1 || Math.abs(z) > half - 1 || height(x, z) < wl + 0.1 || coverAt(land, x, z)[2] > 0.3) break
+        if (Math.abs(x) > half - 1 || Math.abs(z) > half - 1 || height(x, z) < wl + 0.1 || coverAt(land, x, z)[2] > 0.3 || !easy(h0, px, pz, x, z)) break
         pts.push([x, z])
       }
       return pts
     }
     const gateRoads: P[][] = []
-    const moatBridges: { x: number; z: number; len: number; rot: number }[] = []
+    const moatBridges: MoatBridge[] = []
     battle.structures.forEach((s, si) => {
       if (s.kind !== 'city' || !s.gates) return
-      for (const [gi, g] of s.gates.entries()) {
-        const gx = s.pos[0] + g.at[0]
-        const gz = s.pos[1] + g.at[1]
-        const dx = g.at[0]
-        const dz = g.at[1]
-        const n = Math.hypot(dx, dz) || 1
+      // the gates as the city draws them (snapped onto the wall, facing straight out of it)
+      const plan = cityPlan(s, e)
+      for (const [gi, g] of plan.gates.entries()) {
+        const [gx, gz] = toWorld(s, g.x, g.z)
+        const [ux, uz] = dirToWorld(s, g.nx, g.nz)
         const seed = si * 31.7 + gi * 7.3
-        // every gate has its road: out of the gate, over the easiest ground towards the country it faces
-        // (a river gate opens on the quay instead: see the waterfront)
-        const ux = dx / n
-        const uz = dz / n
+        // every gate has its road: out of the gate (through its barbican), over the easiest ground
+        // towards the country it faces (a river gate opens on the quay instead: see the waterfront)
+        const r0 = (g.barbican ? BARBICAN_DEPTH : 0.6) * plan.gateScale
         // a moat or a stream before the gate: a bridge over it, and the road starts on the far bank
-        let start: P = [gx + ux * 1.2, gz + uz * 1.2]
+        let start: P = [gx + ux * (r0 + 0.7), gz + uz * (r0 + 0.7)]
         let wet = -1
-        for (let r = 0.5; r <= 7; r += 0.1) {
+        for (let r = r0; r <= 7; r += 0.1) {
           const x = gx + ux * r
           const z = gz + uz * r
           const isWet = height(x, z) < wl + 0.03
           if (isWet && wet < 0) wet = r
           if (!isWet && wet >= 0) {
             if (r - wet < 4.5) {
-              moatBridges.push({ x: gx + ux * ((wet + r) / 2), z: gz + uz * ((wet + r) / 2), len: r - wet + 0.5, rot: Math.atan2(ux, uz) })
+              // the deck from the barbican's outer gate (or the bank) to the far bank
+              // a drawbridge (吊橋) from the outer gate's threshold to the far bank, chained up to the wall
+              const b0 = r0
+              const b1 = r + 0.15
+              const y0 = height(gx + ux * b0, gz + uz * b0)
+              const y1 = Math.max(height(gx + ux * b1, gz + uz * b1), wl + 0.04)
+              moatBridges.push({ x: gx + ux * b0, z: gz + uz * b0, y0, y1, len: b1 - b0, rot: Math.atan2(ux, uz), anchor: y0 + wallH * 0.85 })
               lanes.push([[gx, gz], [gx + ux * (r + 0.4), gz + uz * (r + 0.4)]])
               start = [gx + ux * (r + 0.4), gz + uz * (r + 0.4)]
             }
             break
           }
         }
-        if (height(...start) < wl + 0.1) continue
+        // dry ground: the same test as the moat scan above (the flood plain is only just above the water)
+        const dry = (x: number, z: number) => height(x, z) >= wl + 0.03
+        if (!dry(...start)) continue
+        // the road heads out straight if it can; where water or the map edge blocks that, it bends
+        // (up to 50 degrees either way) towards the longest run of dry ground
         let dest: P | null = null
+        let best = 0
         const reach = 18 + (hash(seed) + 0.5) * 14
-        for (let r = 2; r <= reach; r += 1) {
-          const x = start[0] + ux * r
-          const z = start[1] + uz * r
-          if (Math.abs(x) > half - 1 || Math.abs(z) > half - 1 || height(x, z) < wl + 0.1 || coverAt(land, x, z)[2] > 0.3) break
-          dest = [x, z]
+        for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 0.87, -0.87]) {
+          const c = Math.cos(turn)
+          const sn = Math.sin(turn)
+          const vx = ux * c - uz * sn
+          const vz = ux * sn + uz * c
+          let far: P | null = null
+          let got = 0
+          const h0 = height(...start)
+          for (let r = 1; r <= reach; r += 1) {
+            const x = start[0] + vx * r
+            const z = start[1] + vz * r
+            if (Math.abs(x) > half - 1 || Math.abs(z) > half - 1 || !dry(x, z) || coverAt(land, x, z)[2] > 0.3) break
+            if (!easy(h0, start[0] + vx * (r - 1), start[1] + vz * (r - 1), x, z)) break
+            far = [x, z]
+            got = r
+          }
+          if (got > best * 1.25) {
+            best = got
+            dest = far
+          }
+          if (best >= reach * 0.8) break
         }
-        if (!dest || Math.hypot(dest[0] - start[0], dest[1] - start[1]) < 4) continue
+        if (!dest || best < 3) continue
         const main: P[] = [[gx, gz], ...(roadPath(battle, height, [start, dest]) as P[])]
         lanes.push(main)
         gateRoads.push(main)
@@ -276,11 +315,11 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
       if (i < 0) break
       done[i] = true
       const to = bestP[i]!
-      if (bestD[i] > 45 * 45) continue // a farm far out on its own keeps no road
       const track = roadPath(battle, height, [hamlets[i], to]) as P[]
       lanes.push(track)
       relax(track.filter((_, k) => k % 2 === 0))
     }
+    lanes.push(...joinNetwork(battle, height, wl, lanes, net))
     return { lanes, houses, hamlets, quays, jetties, moatBridges }
   }, [battle, site, height, land, wl, half])
 
@@ -387,7 +426,7 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
       </instancedMesh>
       <GrassTufts battle={battle} height={height} land={land} site={site} />
       <Landings jetties={town.jetties} wl={wl} e={e} />
-      <MoatBridges bridges={town.moatBridges} wl={wl} e={e} />
+      <MoatBridges bridges={town.moatBridges} e={e} />
     </>
   )
 }
@@ -552,31 +591,169 @@ function Landings({ jetties, wl, e }: { jetties: { x: number; z: number; rot: nu
   )
 }
 
-/** Bridges over the moat in front of the gates: a stone deck on two piers, with parapets. */
-function MoatBridges({ bridges, wl, e }: { bridges: { x: number; z: number; len: number; rot: number }[]; wl: number; e: number }) {
+/**
+ * Make the roads one network: group every lane (and the supply roads, and the floating bridges,
+ * which link the two banks) into connected pieces, then join each stray piece to the main network by
+ * a track over the easiest ground, never straight across the river. Returns the new tracks.
+ */
+function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[]) {
+  type Piece = { pts: P[]; draw: boolean }
+  const pieces: Piece[] = lanes.filter((l) => l.length > 1).map((l) => ({ pts: l, draw: true }))
+  if (supply.length > 1) pieces.push({ pts: supply, draw: false })
+  for (const st of battle.structures) {
+    if (st.kind !== 'bridge') continue
+    const th = (-st.rotation * Math.PI) / 180
+    const half = st.size[1] / 2 + 0.6
+    const [dx, dz] = [Math.sin(th) * half, Math.cos(th) * half]
+    pieces.push({ pts: [[st.pos[0] - dx, st.pos[1] - dz], [st.pos[0], st.pos[1]], [st.pos[0] + dx, st.pos[1] + dz]], draw: false })
+  }
+  // union-find over pieces that touch (any two points within 0.9 units), via a 1-unit grid
+  const parent = pieces.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  const grid = new Map<string, number[]>()
+  const key = (x: number, z: number) => `${Math.floor(x)},${Math.floor(z)}`
+  pieces.forEach((pc, i) => {
+    // densify long segments so a junction mid-segment still registers
+    for (let k = 0; k < pc.pts.length; k++) {
+      const [ax, az] = pc.pts[k]
+      const [bx, bz] = pc.pts[Math.min(k + 1, pc.pts.length - 1)]
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.7))
+      for (let t = 0; t < n; t++) {
+        const x = ax + ((bx - ax) * t) / n
+        const z = az + ((bz - az) * t) / n
+        for (let gx = -1; gx <= 1; gx++)
+          for (let gz = -1; gz <= 1; gz++)
+            for (const j of grid.get(key(x + gx, z + gz)) ?? []) {
+              const q = pieces[j].pts
+              if (q.some(([qx, qz]) => (qx - x) ** 2 + (qz - z) ** 2 < 0.81)) parent[find(i)] = find(j)
+            }
+        const kk = key(x, z)
+        const cell = grid.get(kk)
+        if (cell) {
+          if (cell[cell.length - 1] !== i) cell.push(i)
+        } else grid.set(kk, [i])
+      }
+    }
+  })
+  const groups = new Map<number, number[]>()
+  pieces.forEach((_, i) => {
+    const r = find(i)
+    groups.set(r, [...(groups.get(r) ?? []), i])
+  })
+  const size = (g: number[]) => g.reduce((a, i) => a + pieces[i].pts.length, 0)
+  const order = [...groups.values()].sort((a, b) => size(b) - size(a))
+  const main: P[] = order.length ? order[0].flatMap((i) => pieces[i].pts) : []
+  // a straight line between two points that crosses the river (or a wide stretch of water)
+  const wet = (a: P, b: P) => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)
+    let run = 0
+    for (let t = 1; t < n; t++) {
+      if (height(a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n) < wl + 0.02) {
+        if (++run > 4) return true
+      } else run = 0
+    }
+    return false
+  }
+  const tracks: P[][] = []
+  for (const g of order.slice(1)) {
+    const pts = g.flatMap((i) => pieces[i].pts)
+    let best: [number, P, P] | null = null
+    for (let a = 0; a < pts.length; a += 2)
+      for (let b = 0; b < main.length; b += 3) {
+        const d = (pts[a][0] - main[b][0]) ** 2 + (pts[a][1] - main[b][1]) ** 2
+        if (!best || d < best[0]) if (!wet(pts[a], main[b])) best = [d, pts[a], main[b]]
+      }
+    if (!best) continue // across the river from everything: its own bank's network
+    const track = roadPath(battle, height, [best[1], best[2]]) as P[]
+    tracks.push(track)
+    main.push(...pts, ...track)
+  }
+  return tracks
+}
+
+/** Longest span of a drawbridge (at e = 0.3); a wider moat gets a fixed bridge beyond it. */
+const DRAW_SPAN = 1.1
+
+/** A drawbridge (吊橋) over the moat before a gate: from the gate threshold to the far bank. */
+type MoatBridge = { x: number; z: number; y0: number; y1: number; len: number; rot: number; anchor: number }
+
+/**
+ * Drawbridges over the moat in front of the gates: a timber deck of planks on two stringers, hinged
+ * at the outer gate's threshold and resting on the far bank, its chains running from the deck's
+ * far corners back up to the wall over the gate.
+ */
+function MoatBridges({ bridges, e }: { bridges: MoatBridge[]; e: number }) {
   const k = e / 0.3
+  const wide = 0.36 * k
   return (
     <>
-      {bridges.map((b, i) => (
-        <group key={i} position={[b.x, wl, b.z]} rotation-y={b.rot}>
-          <mesh position-y={0.12 * k} castShadow receiveShadow>
-            <boxGeometry args={[0.42 * k, 0.06 * k, b.len]} />
-            <meshStandardMaterial color="#b4ab9a" roughness={1} />
-          </mesh>
-          {[-1, 1].map((sd) => (
-            <mesh key={sd} position={[sd * 0.2 * k, 0.18 * k, 0]} castShadow>
-              <boxGeometry args={[0.035 * k, 0.07 * k, b.len]} />
-              <meshStandardMaterial color="#a09684" roughness={1} />
-            </mesh>
-          ))}
-          {[-0.22, 0.22].map((f) => (
-            <mesh key={f} position={[0, 0, f * b.len]} castShadow>
-              <boxGeometry args={[0.38 * k, 0.24 * k, 0.12 * k]} />
-              <meshStandardMaterial color="#9a9080" roughness={1} />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      {bridges.map((b, i) => {
+        // a wide moat: the drawbridge spans only the stretch before the gate, a fixed bridge the rest
+        const dl = Math.min(b.len, DRAW_SPAN * k)
+        const pitch = Math.atan2(b.y1 - b.y0, dl)
+        const span = Math.hypot(dl, b.y1 - b.y0)
+        const rest = b.len - dl
+        const piers = rest > 0.05 ? Math.max(1, Math.round(rest / (0.7 * k))) : 0
+        // chain: from a far corner of the deck back to the wall top over the gate, on the same side
+        const chains = [-1, 1].map((sd) => {
+          const from = new THREE.Vector3(sd * wide * 0.45, b.y1 - b.y0 + 0.03 * k, dl)
+          const to = new THREE.Vector3(sd * wide * 0.55, b.anchor - b.y0, -0.02 * k)
+          const mid = from.clone().add(to).multiplyScalar(0.5)
+          const dir = to.clone().sub(from)
+          const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize())
+          return { mid, len: dir.length(), q, sd }
+        })
+        return (
+          <group key={i} position={[b.x, b.y0, b.z]} rotation-y={b.rot}>
+            <group rotation-x={-pitch}>
+              {/* planks across two stringers */}
+              <mesh position={[0, 0.03 * k, span / 2]} castShadow receiveShadow>
+                <boxGeometry args={[wide, 0.035 * k, span]} />
+                <meshStandardMaterial color="#7a5a3a" roughness={0.95} />
+              </mesh>
+              {[-1, 1].map((sd) => (
+                <mesh key={sd} position={[sd * wide * 0.45, 0.0, span / 2]} castShadow>
+                  <boxGeometry args={[0.05 * k, 0.06 * k, span]} />
+                  <meshStandardMaterial color="#5a4029" roughness={1} />
+                </mesh>
+              ))}
+              {/* iron-bound cross beams at both ends */}
+              {[0.03, span - 0.03].map((z) => (
+                <mesh key={z} position={[0, 0.045 * k, z]} castShadow>
+                  <boxGeometry args={[wide * 1.04, 0.03 * k, 0.05 * k]} />
+                  <meshStandardMaterial color="#3d3a36" roughness={0.8} />
+                </mesh>
+              ))}
+            </group>
+            {rest > 0.05 && (
+              <group position={[0, b.y1 - b.y0, dl + rest / 2]}>
+                <mesh position-y={0.03 * k} castShadow receiveShadow>
+                  <boxGeometry args={[wide, 0.035 * k, rest]} />
+                  <meshStandardMaterial color="#7a5a3a" roughness={0.95} />
+                </mesh>
+                {[-1, 1].map((sd) => (
+                  <mesh key={sd} position={[sd * wide * 0.48, 0.09 * k, 0]} castShadow>
+                    <boxGeometry args={[0.025 * k, 0.05 * k, rest]} />
+                    <meshStandardMaterial color="#5a4029" roughness={1} />
+                  </mesh>
+                ))}
+                {Array.from({ length: piers }, (_, p) => (
+                  <mesh key={p} position={[0, -0.12 * k, -rest / 2 + ((p + 0.5) * rest) / piers]} castShadow>
+                    <boxGeometry args={[wide * 0.9, 0.3 * k, 0.07 * k]} />
+                    <meshStandardMaterial color="#5a4029" roughness={1} />
+                  </mesh>
+                ))}
+              </group>
+            )}
+            {chains.map((c) => (
+              <mesh key={c.sd} position={c.mid} quaternion={c.q}>
+                <cylinderGeometry args={[0.008 * k, 0.008 * k, c.len, 5]} />
+                <meshStandardMaterial color="#2e2c2a" roughness={0.6} />
+              </mesh>
+            ))}
+          </group>
+        )
+      })}
     </>
   )
 }

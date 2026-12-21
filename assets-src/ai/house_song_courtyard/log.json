@@ -1,0 +1,20 @@
+[
+  {
+    "at": "2026-12-21T19:10:23",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 31,
+    "prompt": "small Chinese courtyard house, three single-storey timber halls around a courtyard, white plaster walls, dark wooden frames, grey tiled gable roofs, a wall with a small gate. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s31.png"
+  },
+  {
+    "at": "2026-12-21T19:11:18",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 32,
+    "prompt": "small Chinese courtyard house, three single-storey timber halls around a courtyard, white plaster walls, dark wooden frames, grey tiled gable roofs, a wall with a small gate. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s32.png"
+  }
+]

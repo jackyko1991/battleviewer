@@ -1,0 +1,20 @@
+[
+  {
+    "at": "2026-12-21T19:20:53",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 31,
+    "prompt": "Chinese single-span stone arch bridge over a stream, hump-backed, grey stone blocks, low stone balustrades along both sides, wide steps at each end. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s31.png"
+  },
+  {
+    "at": "2026-12-21T19:21:46",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 32,
+    "prompt": "Chinese single-span stone arch bridge over a stream, hump-backed, grey stone blocks, low stone balustrades along both sides, wide steps at each end. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s32.png"
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {
+    "at": "2026-12-21T19:17:24",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 31,
+    "prompt": "Chinese city drum tower: a tall grey brick platform with one arched passage through it, on top a two-storey timber pavilion with red columns, a balcony and a double-eaved grey tiled hip roof. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s31.png"
+  },
+  {
+    "at": "2026-12-21T19:18:16",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 32,
+    "prompt": "Chinese city drum tower: a tall grey brick platform with one arched passage through it, on top a two-storey timber pavilion with red columns, a balcony and a double-eaved grey tiled hip roof. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s32.png"
+  }
+]

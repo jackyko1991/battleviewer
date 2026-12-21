@@ -1,3 +1,4 @@
+import { barbicanFootprint, cityPlan, DETAIL_REAL } from './city'
 import type { Battle, Vec2 } from '../schema/battle'
 
 /**
@@ -138,6 +139,14 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
   const rings = pads
     .map((p, i) => ({ i, ring: p.kind === 'city' && p.outline ? (p.outline as Vec2[]).map(([x, z]) => [p.pos[0] + x, p.pos[1] + z] as Vec2) : null }))
     .filter((r): r is { i: number; ring: Vec2[] } => !!r.ring)
+    .map((r): { i: number; ring: Vec2[]; berm: number; ramp: number } => ({ ...r, berm, ramp: bermRamp }))
+  // the barbicans (甕城) stand on built-up ground in front of their gates: the moat goes round them
+  pads.forEach((p, i) => {
+    if (p.kind !== 'city' || !p.outline || !p.gates) return
+    const plan = cityPlan(p, real ? DETAIL_REAL : 1)
+    // only the barbican's own footprint: no strip of bank beyond it, so the moat keeps its width
+    for (const g of plan.gates) if (g.barbican) rings.push({ i, ring: barbicanFootprint(p, g, plan.gateScale), berm: 0.02, ramp: real ? 0.12 : 0.5 })
+  })
   const inRing = (x: number, z: number, poly: Vec2[]) => {
     let c = false
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -178,11 +187,11 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
       for (let ci = 0; ci < channels.length; ci++) if (dist(ci, x, z) < channels[ci].half + 0.2) inChannel = true
       if (!inChannel && h < waterLevel + 0.05) h = waterLevel + 0.05 + Math.max(0, h - waterLevel) * 0.3
     }
-    for (const { i, ring } of rings) {
+    for (const { i, ring, berm: bm, ramp } of rings) {
       const d = inRing(x, z, ring) ? 0 : distToPolyline(x, z, [...ring, ring[0]])
-      if (d >= berm + bermRamp) continue
+      if (d >= bm + ramp) continue
       const lvl = padLevel[i]
-      h = Math.max(h, d <= berm ? lvl : lerp(lvl, Math.min(h, lvl), smoothstep(berm, berm + bermRamp, d)))
+      h = Math.max(h, d <= bm ? lvl : lerp(lvl, Math.min(h, lvl), smoothstep(bm, bm + ramp, d)))
     }
     return h
   }

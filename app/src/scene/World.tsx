@@ -12,6 +12,7 @@ import { coverAt, useLandCover, useSatellite, type LandCover } from './landcover
 import { groundPaint, tacticalLayers } from './tactical'
 import { HouseSet, pickKind, type HouseItem, type HouseKind } from './Houses'
 import { buildCityWall, type WallRun, type WallTower } from './cityWall'
+import { BARBICAN_DEPTH, BARBICAN_GATE, BARBICAN_HALF, cityPlan, DETAIL_REAL as CITY_DETAIL_REAL, gateScaleOf } from '../engine/city'
 import { useViewer } from '../state/store'
 
 /* ------------------------------------------------------------------ */
@@ -144,6 +145,8 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
     sh.uniforms.tintMap = { value: land?.tint ?? null }
     sh.uniforms.coverMap = { value: land?.cover ?? null }
     sh.uniforms.uLandHalf = { value: land?.half ?? 1 }
+    const fields = fieldTextures()
+    sh.uniforms.fieldAtlas = { value: fields.atlas }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float splat;\nattribute float cavity;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;\nuniform float uLandHalf;\nuniform float uWl;')
       // land uv: x east, z south; the image's row 0 (north, -z) is at v = 1. (The terrain mesh sits at the origin.)
@@ -152,7 +155,7 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
     for (const c of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps'] as const)
       sh.fragmentShader = sh.fragmentShader.replace(`#include <${c}>`, THREE.ShaderChunk[c])
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D rockRough;\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform float uLayer;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D rockRough;\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform float uLandHalf;\nuniform float uLayer;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
       .replace(
         '#include <map_pars_fragment>',
         `#include <map_pars_fragment>
@@ -182,6 +185,32 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
           ground = mix(ground, EARTH, vSplat * 0.35);
           float patchwork = clamp(dot(tint, vec3(0.2126, 0.7152, 0.0722)) / 0.17, 0.7, 1.35);
           ground = mix(ground * patchwork, tint, 0.15);
+          // farmland: the open, flat crop ground is cut into plots (rotated a little region by region),
+          // each a rice paddy, a millet field or vegetable beds, with darker earth dikes (田埂) between
+          {
+            vec2 wp = vec2(vLandUv.x * 2.0 - 1.0, (1.0 - vLandUv.y) * 2.0 - 1.0) * uLandHalf; // world x, z
+            vec2 region = floor(wp / 9.0);
+            float ang = (fract(sin(dot(region, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.9;
+            mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+            vec2 q = rot * wp / vec2(1.6, 1.0);
+            vec2 cell = floor(q);
+            float pick = fract(sin(dot(cell, vec2(39.3468, 11.135))) * 24634.6345);
+            vec2 tuv = rot * wp / 0.9;
+            // one 2x2 atlas (rice, millet / veg): a quadrant read with the unwrapped uv's gradients, so
+            // mip levels do not seam at the wrap. Each is scaled by its mean linear luminance
+            // (0.339 / 0.263 / 0.124), so a plot keeps the ground's brightness
+            vec2 quad = pick < 0.45 ? vec2(0.0) : pick < 0.8 ? vec2(0.5, 0.0) : vec2(0.0, 0.5);
+            vec2 auv = quad + 0.004 + fract(tuv) * 0.492;
+            vec3 ft = textureGrad(fieldAtlas, auv, dFdx(tuv) * 0.492, dFdy(tuv) * 0.492).rgb / (pick < 0.45 ? 0.339 : pick < 0.8 ? 0.263 : 0.124);
+            vec2 fq = fract(q);
+            float dike = 1.0 - smoothstep(0.0, 0.05, min(min(fq.x, 1.0 - fq.x) * 1.6, min(fq.y, 1.0 - fq.y)));
+            float farm = (1.0 - smoothstep(0.08, 0.35, cover.r)) * (1.0 - smoothstep(0.02, 0.09, 1.0 - normalize(vWN).y)) * (1.0 - smoothstep(0.15, 0.4, cover.b));
+            farm *= smoothstep(0.15, 0.4, max(cover.g, 0.3)) * (uLayer < 0.5 ? 1.0 : 0.0);
+            float gLum = dot(ground, vec3(0.2126, 0.7152, 0.0722));
+            vec3 fieldCol = mix(ground * clamp(dot(ft, vec3(0.2126, 0.7152, 0.0722)), 0.4, 1.8), ft * gLum, 0.45);
+            ground = mix(ground, fieldCol, farm * 0.65);
+            ground = mix(ground, ground * vec3(0.62, 0.55, 0.42), dike * farm * 0.7);
+          }
           // painted-map contrast: higher ground turns grey-brown (bare ridges, scrub), colours a touch richer
           float relM = vRel * 33.3; // metres above the river (relief is exaggerated x3)
           ground = mix(ground, vec3(0.20, 0.165, 0.115), smoothstep(70.0, 200.0, relM) * 0.25 * (1.0 - 0.55 * smoothstep(0.2, 0.7, cover.r)));
@@ -624,17 +653,107 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
 const WALL = '#b7b0a2' // tint over the greyscale brick texture (Song grey brick)
 const ROOF = '#5d5a56' // tint over the greyscale tile texture (dark grey Song tile)
 const BRICK_TILE = 1.6 // world units per brick texture repeat
+// city-wall stone: one texture repeat is 8 courses (a little finer than the gatehouse model's)
+const WALL_BRICK_TILE = 0.8
+
+/** A material's map laid by world position (x, z) every `tile` units, whatever the mesh's own UVs. */
+function worldUv<M extends THREE.Material>(m: M, tile: number, key: string): M {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = (modelMatrix * vec4(position, 1.0)).xz / ${tile.toFixed(3)};\n#endif`,
+    )
+  }
+  m.customProgramCacheKey = () => `world-uv-${key}-${tile}`
+  return m
+}
+
+/** A texture from app/public/textures, repeating, in colour space. */
+function loadTex(name: string) {
+  const url = `${import.meta.env.BASE_URL}textures/${name}`
+  const x = new THREE.TextureLoader().load(url)
+  x.userData.url = url
+  x.wrapS = x.wrapT = THREE.RepeatWrapping
+  x.colorSpace = THREE.SRGBColorSpace
+  x.anisotropy = 8
+  return x
+}
+
+/** The three field textures (pipeline/ai/texture.py), shared by the terrain and the city's field wards. */
+const fieldTextures = (() => {
+  let t: { rice: THREE.Texture; millet: THREE.Texture; veg: THREE.Texture; atlas: THREE.Texture } | null = null
+  return () => {
+    if (t) return t
+    const rice = loadTex('field_rice_diff_1k.jpg')
+    const millet = loadTex('field_millet_diff_1k.jpg')
+    const veg = loadTex('field_veg_diff_1k.jpg')
+    // the terrain shader is out of texture units: it reads all three from one 2x2 atlas
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 2048
+    const atlas = new THREE.CanvasTexture(canvas)
+    atlas.colorSpace = THREE.SRGBColorSpace
+    atlas.anisotropy = 8
+    const parts: [THREE.Texture, number, number][] = [[rice, 0, 0], [millet, 1024, 0], [veg, 0, 1024]]
+    for (const [tex, x, y] of parts) {
+      const img = new Image()
+      img.onload = () => {
+        canvas.getContext('2d')!.drawImage(img, x, y, 1024, 1024)
+        atlas.needsUpdate = true
+      }
+      img.src = (tex as THREE.Texture & { userData: { url: string } }).userData.url
+    }
+    t = { rice, millet, veg, atlas }
+    return t
+  }
+})()
 
 /** Shared PBR materials for masonry and roofs. */
 function useMasonry() {
   return useMemo(() => {
     const brick = new THREE.MeshStandardMaterial({ ...pbr('brick_wall_02'), color: WALL, roughness: 1 })
     const tile = new THREE.MeshStandardMaterial({ ...pbr('ceramic_roof_01', 1.5), color: ROOF, roughness: 1, flatShading: true })
-    // city walls: the same brick, darkened towards the foot by the geometry's vertex colours
-    const wall = brick.clone()
-    wall.vertexColors = true
-    // dressed stone: coping, walkway paving
-    const stone = new THREE.MeshStandardMaterial({ color: '#a8a398', roughness: 0.95 })
+    // city walls: dressed-stone courses drawn in the gatehouse model's own stone and joint colours
+    // (tools/textures/derive_wall_texture.py), darkened towards the foot by vertex colours
+    const wallMap = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/wall_stone_diff_1k.jpg`)
+    wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping
+    wallMap.colorSpace = THREE.SRGBColorSpace
+    wallMap.anisotropy = 8
+    const wall = new THREE.MeshStandardMaterial({ map: wallMap, color: '#ffffff', roughness: 1, vertexColors: true })
+    // weathering at the scale of the whole wall, in world space so it never repeats with the
+    // texture: broad patches of grime, and dark rain streaks running down the faces
+    wall.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWallPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWallPos = (modelMatrix * vec4(position, 1.0)).xyz;')
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vWallPos;
+float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wNoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
+}`,
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+  {
+    vec2 h = vWallPos.xz;
+    float along = h.x * 0.73 + h.y * 0.69;
+    float grime = wNoise(h * 1.6) * 0.6 + wNoise(h * 5.0 + 7.0) * 0.4;
+    float streak = wNoise(vec2(along * 9.0, vWallPos.y * 0.9));
+    streak = smoothstep(0.55, 0.95, streak);
+    diffuseColor.rgb *= mix(0.74, 1.04, grime) * (1.0 - 0.28 * streak);
+    // a green-brown cast where it is dampest
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.9, 0.74), smoothstep(0.55, 0.2, grime) * 0.6);
+  }`,
+        )
+    }
+    wall.customProgramCacheKey = () => 'city-wall-weathered'
+    // walkway paving and coping: square grey paving bricks with moss in the joints (AI texture)
+    const stone = new THREE.MeshStandardMaterial({ map: loadTex('paving_wall_diff_1k.jpg'), color: '#e4e0d8', roughness: 0.95 })
     return { brick, tile, wall, stone }
   }, [])
 }
@@ -675,7 +794,7 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
 /** City wall height in map units at the old exaggerated scale; real-relief battles use it × DETAIL_REAL. */
 export const CITY_WALL_H = 1.6
 /** DEM battles: buildings, trees and figures at a heroic RTS scale, ~4.5× true size (readability over scale). */
-export const DETAIL_REAL = 0.3
+export const DETAIL_REAL = CITY_DETAIL_REAL
 /** Component scale for a battle: heroic scale with a DEM, the old exaggerated size without. */
 export const detailScale = (b: Battle) => (b.terrain.dem ? DETAIL_REAL : 1)
 /** Wall-walk height for garrisons. */
@@ -719,52 +838,13 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
   const mat = useMasonry()
 
   const plan = useMemo(() => {
-    const poly: P2[] = outline ?? [
-      [-w / 2, -d / 2],
-      [w / 2, -d / 2],
-      [w / 2, d / 2],
-      [-w / 2, d / 2],
-    ]
+    // wall edges and gates (engine/city.ts, shared with the countryside's roads and the terrain)
+    const cp = cityPlan({ pos: [0, 0], size: [w, d], outline, gates: gateSpec }, e)
+    const poly = cp.poly
+    const edges = cp.edges
+    const gates = cp.gates.map((g) => ({ ...g, e: edges[g.edge] }))
     const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length
     const cz = poly.reduce((a, p) => a + p[1], 0) / poly.length
-    const edges = poly.map((a, i) => {
-      const b = poly[(i + 1) % poly.length]
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-      const ux = (b[0] - a[0]) / len
-      const uz = (b[1] - a[1]) / len
-      const mx = (a[0] + b[0]) / 2
-      const mz = (a[1] + b[1]) / 2
-      // outward normal: the perpendicular pointing away from the centroid
-      let nx = uz
-      let nz = -ux
-      if (nx * (mx - cx) + nz * (mz - cz) < 0) [nx, nz] = [-nx, -nz]
-      return { a, b, len, ux, uz, mx, mz, nx, nz, rot: -Math.atan2(uz, ux) }
-    })
-    // gates: as given (snapped onto the nearest wall), else one per cardinal side at the middle of
-    // the edge whose outward normal points most that way
-    const gates = gateSpec
-      ? gateSpec.map((g) => {
-          let best = { d: Infinity, x: 0, z: 0, e: edges[0] }
-          for (const e of edges) {
-            const t = Math.max(0.05, Math.min(0.95, ((g.at[0] - e.a[0]) * e.ux + (g.at[1] - e.a[1]) * e.uz) / e.len))
-            const x = e.a[0] + e.ux * e.len * t
-            const z = e.a[1] + e.uz * e.len * t
-            const dd = Math.hypot(g.at[0] - x, g.at[1] - z)
-            if (dd < best.d) best = { d: dd, x, z, e }
-          }
-          return { x: best.x, z: best.z, rot: Math.atan2(-best.e.nx, -best.e.nz), e: best.e, barbican: g.barbican }
-        })
-      : (
-          [
-            [0, -1],
-            [1, 0],
-            [0, 1],
-            [-1, 0],
-          ] as P2[]
-        ).map(([gx, gz]) => {
-          const e = edges.reduce((best, e) => (e.nx * gx + e.nz * gz > best.nx * gx + best.nz * gz ? e : best))
-          return { x: e.mx, z: e.mz, rot: Math.atan2(-e.nx, -e.nz), e, barbican: true }
-        })
     // extra walls (wing walls to the river, an inner citadel): plain crenellated runs with end towers
     const extra = walls.flatMap((line) =>
       line.slice(0, -1).map((a, i) => {
@@ -831,7 +911,8 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       const inward = Math.abs(nu) > Math.abs(nv) ? toW(gu - Math.sign(nu) * 2.4 * ek, gv) : toW(gu, gv - Math.sign(nv) * 2.4 * ek)
       streets.push({ a: [g.x, g.z], b: inward, wide: true })
       // and out through the gate (and the barbican) to the road beyond
-      streets.push({ a: [g.x, g.z], b: [g.x + g.e.nx * 1.3 * ek * 3.4, g.z + g.e.nz * 1.3 * ek * 3.4], wide: true })
+      const outLen = (g.barbican ? BARBICAN_DEPTH : 1.0) * gateScaleOf(w, d, e)
+      streets.push({ a: [g.x, g.z], b: [g.x + g.e.nx * outLen, g.z + g.e.nz * outLen], wide: true })
     }
     for (const dir of [0, 1])
       for (const ln of lines[dir === 0 ? 1 : 0]) {
@@ -952,7 +1033,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     return { poly, edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks }
   }, [w, d, seed, outline, gateSpec, walls, ek, real])
   const { edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks } = plan
-  const gateScale = real ? e : Math.min(1, Math.min(w, d) / 15) // small towns get smaller gatehouses
+  const gateScale = gateScaleOf(w, d, e) // small towns get smaller gatehouses
   // the gatehouse model (AI-assisted, pipeline/ai) when the pipeline has it, else the procedural one
   const manifest = useModelManifest()
   const gateModel = !!manifest?.[GATE_MODEL]
@@ -966,7 +1047,8 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     // pale streets between darker blocks, as on a 信長 castle-town map
     const g = new THREE.MeshStandardMaterial({ ...pbr('aerial_ground_rock'), color: '#b3aa7e', roughness: 1 })
     // the same packed-earth tan as the roads painted on the country outside (Vegetation lanes)
-    const r = new THREE.MeshStandardMaterial({ color: '#c4ad80', roughness: 1 })
+    // streets: packed earth and worn flags (AI texture), in the country roads' tan
+    const r = worldUv(new THREE.MeshStandardMaterial({ map: loadTex('street_city_diff_1k.jpg'), color: '#e2d2b0', roughness: 1 }), 0.9 * e, 'street')
     return { g, r }
   }, [])
 
@@ -1006,17 +1088,39 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       ...edges.map((ed): WallTower => ({ x: ed.a[0], z: ed.a[1], rot: ed.rot, w: 1.7 * ek, d: 1.7 * ek, top: towerTop, out: 1, sides: 'all' })),
       ...walls.flatMap((line) => line.map((p): WallTower => ({ x: p[0], z: p[1], rot: 0, w: 1.36 * ek, d: 1.36 * ek, top: towerTop, out: 1, sides: 'all' }))),
     ]
-    return buildCityWall(runs, towers, h, t, ek, BRICK_TILE * ek)
-  }, [runs, bastions, edges, walls, h, t, ek, towerTop])
+    // barbicans (甕城): a walled yard out in front of the gate, its outer gate straight ahead on the road
+    const allRuns = [...runs]
+    const k = gateScale
+    for (const g of gates) {
+      if (!g.barbican) continue
+      const ux = -g.nz // along the wall
+      const uz = g.nx
+      const at = (along: number, out: number): [number, number] => [g.x + ux * along + g.nx * out, g.z + uz * along + g.nz * out]
+      const depth = BARBICAN_DEPTH * k
+      const half = BARBICAN_HALF * k
+      const sideRot = -Math.atan2(g.nz, g.nx)
+      const frontRot = -Math.atan2(uz, ux)
+      // side walls, from the curtain wall's face out to the front wall
+      for (const sd of [-1, 1] as const) {
+        const [mx, mz] = at(sd * (half - t / 2), (t / 2 + depth - t / 2) / 2)
+        allRuns.push({ mx, mz, len: depth - t / 2, rot: sideRot, out: sd })
+      }
+      // front wall in two halves round the outer gate
+      const open = BARBICAN_GATE * k
+      for (const sd of [-1, 1]) {
+        const [mx, mz] = at((sd * (open + half)) / 2, depth - t / 2)
+        allRuns.push({ mx, mz, len: half - open, rot: frontRot, out: -1 })
+      }
+    }
+    return buildCityWall(allRuns, towers, h, t, ek, WALL_BRICK_TILE * ek)
+  }, [runs, bastions, edges, walls, h, t, ek, towerTop, gates, gateScale])
   // gatehouse: two piers and a lintel over the passage; the barbican's front wall has its own gate
   const gateGeos = useMemo(() => ({ pier: worldBox(1.0, 2.1, 1.5, BRICK_TILE), lintel: worldBox(0.82, 0.7, 1.5, BRICK_TILE), foot: worldBox(3.0, 3, 1.9, BRICK_TILE) }), [])
-  const barbicanGeos = useMemo(
-    () => [worldBox(1.6, 1.3, 0.6, BRICK_TILE), worldBox(0.6, 1.3, 1.9, BRICK_TILE), worldBox(0.82, 0.45, 0.6, BRICK_TILE)],
-    [],
-  )
+  // the lintel over the barbican's outer gate (gate units, in the gate's group)
+  const barbicanLintel = useMemo(() => worldBox(BARBICAN_GATE * 2 + 0.2, 0.5, t / gateScale, WALL_BRICK_TILE), [t, gateScale])
   useEffect(
-    () => () => [wallMasonry.brick, wallMasonry.stone, ...Object.values(gateGeos), ...barbicanGeos, ground].forEach((g) => g.dispose()),
-    [wallMasonry, gateGeos, barbicanGeos, ground],
+    () => () => [wallMasonry.brick, wallMasonry.stone, ...Object.values(gateGeos), barbicanLintel, ground].forEach((g) => g.dispose()),
+    [wallMasonry, gateGeos, barbicanLintel, ground],
   )
 
   return (
@@ -1068,14 +1172,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
             </>
           )}
           {g.barbican && (
-            <>
-              {[-1, 1].map((sd) => (
-                <mesh key={sd} position={[sd * 1.2, 0.65, -2.6]} geometry={barbicanGeos[0]} material={mat.brick} castShadow receiveShadow />
-              ))}
-              <mesh position={[0, 1.075, -2.6]} geometry={barbicanGeos[2]} material={mat.brick} castShadow receiveShadow />
-              <mesh position={[-1.7, 0.65, -1.6]} geometry={barbicanGeos[1]} material={mat.brick} castShadow receiveShadow />
-              <mesh position={[1.7, 0.65, -1.6]} geometry={barbicanGeos[1]} material={mat.brick} castShadow receiveShadow />
-            </>
+            <mesh position={[0, h / gateScale - 0.25 - 0.035 * (ek / gateScale), -(BARBICAN_DEPTH - t / gateScale / 2)]} geometry={barbicanLintel} material={mat.wall} castShadow receiveShadow />
           )}
         </group>
       ))}
@@ -1124,41 +1221,21 @@ function WardWalls({ walls, e }: { walls: { x: number; z: number; len: number; r
   )
 }
 
-const FIELD_TEX = (() => {
-  let t: THREE.CanvasTexture | null = null
-  return () => {
-    if (t) return t
-    const c = document.createElement('canvas')
-    c.width = 64
-    c.height = 64
-    const g = c.getContext('2d')!
-    g.fillStyle = '#6f8a3a'
-    g.fillRect(0, 0, 64, 64)
-    for (let y = 0; y < 64; y += 8) {
-      g.fillStyle = y % 16 ? '#87a046' : '#5d7a32'
-      g.fillRect(0, y, 64, 5)
-    }
-    t = new THREE.CanvasTexture(c)
-    t.colorSpace = THREE.SRGBColorSpace
-    t.wrapS = t.wrapT = THREE.RepeatWrapping
-    return t
-  }
-})()
 
 /** The special wards: the yamen (衙署) on its platform, a pagoda (塔), fields inside the walls. */
 function Landmark({ kind, x, z, su, sv, rot, e, tile, brick }: { kind: string; x: number; z: number; su: number; sv: number; rot: number; e: number; tile: THREE.Material; brick: THREE.Material }) {
+  // a field ward: vegetable beds, millet or a paddy (the same textures as the country outside)
   const field = useMemo(() => {
     if (kind !== 'field') return null
-    const t = FIELD_TEX().clone()
-    t.needsUpdate = true
-    t.repeat.set(su / (2 * e), sv / (2 * e))
-    return t
-  }, [kind, su, sv, e])
+    const f = fieldTextures()
+    const pick = hash(x * 3.1 + z * 7.7) + 0.5
+    const [map, key] = pick < 0.5 ? [f.veg, 'veg'] : pick < 0.8 ? [f.millet, 'millet'] : [f.rice, 'rice']
+    return worldUv(new THREE.MeshStandardMaterial({ map, roughness: 1 }), 0.9 * e, `field-${key}`)
+  }, [kind, x, z, e])
   if (kind === 'field')
     return (
-      <mesh position={[x, 0.05 * e, z]} rotation={[-Math.PI / 2, 0, rot]} receiveShadow>
+      <mesh position={[x, 0.05 * e, z]} rotation={[-Math.PI / 2, 0, rot]} material={field!} receiveShadow>
         <planeGeometry args={[su, sv]} />
-        <meshStandardMaterial map={field!} roughness={1} />
       </mesh>
     )
   if (kind === 'yamen')

@@ -475,6 +475,90 @@
       "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
       "license": "CC0 1.0",
       "changes": "Generated with Microsoft TRELLIS (MIT) from a concept image generated with FLUX.1-schnell (Apache 2.0) from the prompt in assets-src/ai/catalog.json; normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/textures/wall_stone_diff_1k.jpg",
+      "title": {
+        "zh": "城牆石材紋理",
+        "en": "City-wall dressed stone texture"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/tools/textures/derive_wall_texture.py",
+      "license": "CC0 1.0",
+      "changes": "Drawn procedurally in the stone and joint colours of the gate tower model (tower_gate_song.glb)"
+    },
+    {
+      "file": "app/public/textures/street_city_diff_1k.jpg",
+      "title": {
+        "zh": "城內街道路面（AI 生成紋理）",
+        "en": "City street surface (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 3; made seamless by pipeline/ai/texture.py"
+    },
+    {
+      "file": "app/public/textures/field_rice_diff_1k.jpg",
+      "title": {
+        "zh": "水稻田（AI 生成紋理）",
+        "en": "Rice paddy (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 2; made seamless by pipeline/ai/texture.py"
+    },
+    {
+      "file": "app/public/textures/field_millet_diff_1k.jpg",
+      "title": {
+        "zh": "粟田（AI 生成紋理）",
+        "en": "Millet field (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 2; made seamless by pipeline/ai/texture.py"
+    },
+    {
+      "file": "app/public/textures/field_veg_diff_1k.jpg",
+      "title": {
+        "zh": "菜圃（AI 生成紋理）",
+        "en": "Vegetable plots (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 2; made seamless by pipeline/ai/texture.py"
+    },
+    {
+      "file": "app/public/textures/paving_wall_diff_1k.jpg",
+      "title": {
+        "zh": "城牆頂鋪磚（AI 生成紋理）",
+        "en": "Wall-walk brick paving (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py"
     }
   ]
 }

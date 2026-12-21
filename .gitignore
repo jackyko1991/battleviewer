@@ -6,3 +6,6 @@ dist/
 .vite/
 data/raw/
 __pycache__/
+
+# raw FLUX texture outputs (reproducible from the catalog seed); the -tile.jpg files are kept
+assets-src/ai/textures/*.png
