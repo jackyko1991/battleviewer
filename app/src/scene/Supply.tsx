@@ -6,7 +6,12 @@ import type { HeightFn } from '../engine/terrain'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 
-const STATUS_COLOR = { open: null, contested: '#d08a1e', cut: '#8b1e1e' } as const
+const STATUS_COLOR = { open: null, contested: '#e0942a', cut: '#8b1e1e' } as const
+/** Open routes glow: warm gold for a red-coloured side, cyan for a blue one (as on a campaign map). */
+const openGlow = (factionColor: string | undefined) => {
+  const c = new THREE.Color(factionColor ?? '#888')
+  return c.r >= c.b ? '#ffcf5a' : '#5fe3ff'
+}
 
 /** Supply routes: line thickness = throughput, moving cargo while open, dashed + ✕ when cut. */
 export function Supply({ battle, height, phase }: { battle: Battle; height: HeightFn; phase: Phase }) {
@@ -22,7 +27,7 @@ export function Supply({ battle, height, phase }: { battle: Battle; height: Heig
             key={r.id}
             route={r}
             status={st}
-            color={STATUS_COLOR[st] ?? factionColor.get(r.faction) ?? '#444'}
+            color={STATUS_COLOR[st] ?? openGlow(factionColor.get(r.faction))}
             height={height}
             waterLevel={battle.terrain.waterLevel}
           />
@@ -72,6 +77,9 @@ function Route(props: {
   const mid = points[Math.floor(points.length * 0.55)]
   return (
     <group>
+      {status !== 'cut' && (
+        <Line points={points} color={color} lineWidth={7 + route.throughput * 6} transparent opacity={0.22} depthWrite={false} />
+      )}
       <Line
         points={points}
         color={color}
@@ -80,7 +88,7 @@ function Route(props: {
         dashSize={2.2}
         gapSize={1.6}
         transparent
-        opacity={status === 'cut' ? 0.75 : 0.9}
+        opacity={status === 'cut' ? 0.85 : 0.95}
       />
       {cargoCount > 0 && (
         <instancedMesh key={cargoCount} ref={cargo} args={[undefined, undefined, cargoCount]} frustumCulled={false}>

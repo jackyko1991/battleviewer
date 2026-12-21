@@ -1,13 +1,13 @@
 {
   "cavalry_mongol": {
-    "bytes_after": 29016,
+    "bytes_after": 39792,
     "category": "cavalry",
     "footprint": [
-      0.738,
-      2.227
+      0.716,
+      2.001
     ],
-    "height": 2.27,
-    "tris_after": 612
+    "height": 2.149,
+    "tris_after": 1382
   },
   "house_song": {
     "bytes_after": 8964,
@@ -59,6 +59,26 @@
     "height": 4.5,
     "tris_after": 420
   },
+  "tree_broad_q1": {
+    "bytes_after": 429180,
+    "category": "tree",
+    "footprint": [
+      4.478,
+      4.47
+    ],
+    "height": 6.0,
+    "tris_after": 804
+  },
+  "tree_broad_q10": {
+    "bytes_after": 430820,
+    "category": "tree",
+    "footprint": [
+      5.907,
+      5.493
+    ],
+    "height": 6.0,
+    "tris_after": 1212
+  },
   "tree_pine": {
     "bytes_after": 4268,
     "category": "tree",
@@ -68,5 +88,25 @@
     ],
     "height": 6.0,
     "tris_after": 62
+  },
+  "tree_pine_q2": {
+    "bytes_after": 422844,
+    "category": "tree",
+    "footprint": [
+      4.755,
+      4.879
+    ],
+    "height": 6.0,
+    "tris_after": 608
+  },
+  "tree_pine_q3": {
+    "bytes_after": 422724,
+    "category": "tree",
+    "footprint": [
+      5.1,
+      5.405
+    ],
+    "height": 6.0,
+    "tris_after": 532
   }
 }

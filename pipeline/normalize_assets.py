@@ -36,8 +36,8 @@ BUDGET_MB = 15.0  # per-battle payload budget for all models together
 # category: target height (game units), triangle budget, max texture size
 CATEGORIES = {
     'infantry': (1.8, 800, 512),
-    'cavalry': (2.5, 800, 512),
-    'tree': (6.0, 800, 512),
+    'cavalry': (2.5, 1800, 512),  # horse + rider: decimating the Quaternius horse tears it apart
+    'tree': (6.0, 1400, 512),
     'ship': (8.0, 1500, 1024),
     'tower': (10.0, 1500, 1024),
     'house': (4.5, 1500, 1024),

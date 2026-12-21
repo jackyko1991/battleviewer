@@ -4,18 +4,21 @@ import * as THREE from 'three'
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react'
 import { battleById, warOfBattle } from '../content'
 import { matchPhaseIndex, resolvePhases } from '../engine/modeResolver'
-import { loadDem, makeHeightFn, type Dem } from '../engine/terrain'
+import { loadDem, loadWater, makeHeightFn, type Dem, type WaterSdf } from '../engine/terrain'
 import { useT } from '../i18n'
 import { CameraRig, NORTH_EVENT } from '../scene/CameraRig'
 import { Supply } from '../scene/Supply'
 import { Units } from '../scene/Units'
+import { Arrows } from '../scene/Arrows'
+import { Counters } from '../scene/Counters'
+import { useTacticalOverlay } from '../scene/tactical'
 import { Forest, Structures, SUN_POSITION, Terrain } from '../scene/World'
 import { PostFX } from '../scene/PostFX'
 import { ShadowFollow, SkyDome } from '../scene/Atmosphere'
 import { themes, themeVars } from '../themes'
 import type { Battle, Confidence, Phase } from '../schema/battle'
 import { href, type BattleParams } from '../state/route'
-import { useViewer } from '../state/store'
+import { useViewer, type BaseMap } from '../state/store'
 import { LangToggle, ModeToggle } from './Toggles'
 import { WebGLGuard } from './WebGLGuard'
 import { useFlag3d } from './useFlag3d'
@@ -30,17 +33,19 @@ export function BattleView({ id, params }: { id: string; params: BattleParams })
 
 function BattleViewInner({ battle, params }: { battle: Battle; params: BattleParams }) {
   const { t, l } = useT()
-  const { mode, phaseIndex, playing, showSupply, setMode, goTo, setPlaying, toggleSupply } = useViewer()
+  const { mode, phaseIndex, playing, showSupply, showUnits, showTactical, showLabels, setMode, goTo, setPlaying } = useViewer()
   const phases = useMemo(() => resolvePhases(battle, mode), [battle, mode])
   const idx = Math.min(phaseIndex, phases.length - 1)
   const phase = phases[idx]
   // real relief loads asynchronously; the scene waits for it (procedural ground needs nothing)
-  const [dem, setDem] = useState<{ name: string; dem: Dem } | null>(null)
+  // (with traced imagery, also the real river outline)
+  const [dem, setDem] = useState<{ name: string; dem: Dem; water: WaterSdf | null } | null>(null)
   useEffect(() => {
     const name = battle.terrain.dem
     if (!name) return
     let live = true
-    loadDem(name).then((d) => live && setDem({ name, dem: d }))
+    const water = battle.terrain.imagery ? loadWater(name, battle.meta.mapSize[0] / 2) : Promise.resolve(null)
+    Promise.all([loadDem(name), water]).then(([d, w]) => live && setDem({ name, dem: d, water: w }))
     return () => {
       live = false
     }
@@ -48,8 +53,10 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
   const height = useMemo(() => {
     if (!battle.terrain.dem) return makeHeightFn(battle)
     if (dem?.name !== battle.terrain.dem) return null
-    return makeHeightFn(battle, dem.dem)
+    return makeHeightFn(battle, dem.dem, dem.water)
   }, [battle, dem])
+  // the operations map (zones, fronts) is painted into the ground and water textures
+  useTacticalOverlay(battle, phase, showTactical)
   const war = warOfBattle(battle.id)
   const theme = war?.theme ?? 'ink-wash'
   const paper = themes[theme].paper
@@ -140,7 +147,9 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
             <Terrain battle={battle} height={height} />
             <Forest battle={battle} height={height} />
             <Structures battle={battle} height={height} phase={phase} />
-            <Units battle={battle} height={height} phase={phase} />
+            {showUnits && <Units battle={battle} height={height} phase={phase} />}
+            {showTactical && <Arrows battle={battle} height={height} phase={phase} />}
+            {showLabels && <Counters battle={battle} height={height} phase={phase} />}
             {showSupply && <Supply battle={battle} height={height} phase={phase} />}
             <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 2.5 : 8} />
           </>
@@ -186,15 +195,13 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
         </div>
         <div className="tools">
           <ModeToggle onChange={switchMode} available={battle.meta.modes} />
-          <button className={`chip ${showSupply ? 'on' : ''}`} onClick={toggleSupply}>
-            {t('supply')}
-          </button>
           <LangToggle />
         </div>
       </header>
 
       <SidePanel battle={battle} phase={phase} />
       <Legend battle={battle} />
+      <LayerPanel battle={battle} />
 
       <footer className="timeline">
         <div className="transport">
@@ -348,8 +355,45 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
   )
 }
 
+/** Map layers, like a web map's switcher: the ground (painted / relief / today) and the overlays. */
+function LayerPanel({ battle }: { battle: Battle }) {
+  const { t } = useT()
+  const v = useViewer()
+  const bases: BaseMap[] = battle.terrain.imagery ? ['painted', 'relief', 'satellite'] : []
+  const toggles = [
+    ['fronts', v.showTactical, v.toggleTactical],
+    ['markers', v.showLabels, v.toggleLabels],
+    ['supply', v.showSupply, v.toggleSupply],
+    ['troops', v.showUnits, v.toggleUnits],
+  ] as const
+  return (
+    <div className="layers">
+      <b>{t('layers')}</b>
+      {bases.length > 0 && (
+        <div className="layer-bases" role="radiogroup">
+          {bases.map((b) => (
+            <button key={b} role="radio" aria-checked={v.baseMap === b} className={`base-${b}${v.baseMap === b ? ' on' : ''}`} onClick={() => v.setBaseMap(b)}>
+              <span className="thumb" />
+              {t(b)}
+            </button>
+          ))}
+        </div>
+      )}
+      {v.baseMap === 'satellite' && <small className="sat-note">{t('satNote')}</small>}
+      <div className="layer-toggles">
+        {toggles.map(([k, on, flip]) => (
+          <label key={k}>
+            <input type="checkbox" checked={on} onChange={flip} /> {t(k)}
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Legend({ battle }: { battle: Battle }) {
   const { t, l } = useT()
+  const tactical = useViewer((s) => s.showTactical)
   return (
     <div className="legend">
       {battle.factions.map((f) => (
@@ -357,6 +401,16 @@ function Legend({ battle }: { battle: Battle }) {
           <i style={{ background: f.color }} /> {l(f.name)}
         </span>
       ))}
+      {tactical && (
+        <>
+          <span>
+            <i className="front" /> {t('front')}
+          </span>
+          <span>
+            <i className="op" /> {t('attack')}
+          </span>
+        </>
+      )}
       <span>
         <i className="line open" /> {t('open')}
       </span>

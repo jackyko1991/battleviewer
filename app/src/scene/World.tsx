@@ -7,7 +7,10 @@ import type { Battle, Phase } from '../schema/battle'
 import { distToPolyline, fbm, RELIEF_X, riverPath, type HeightFn } from '../engine/terrain'
 import { hash } from '../engine/formation'
 import { pbr, worldBox } from './textures'
-import { ModelOr, type Instance } from './InstancedModel'
+import { ModelOr, useModelManifest, type Instance } from './InstancedModel'
+import { coverAt, useLandCover, useSatellite, type LandCover } from './landcover'
+import { tacticalLayers } from './tactical'
+import { useViewer } from '../state/store'
 
 /* ------------------------------------------------------------------ */
 /* Terrain: PBR splatting — grass and rock/earth sets (colour, normal,  */
@@ -69,8 +72,19 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
     return g
   }, [battle, height])
 
-  // world-space tiling: one texture repeat per ~2.6 units (260 m) with a DEM, a second, larger-scale sample hides the repeat
-  const material = useMemo(() => splatMaterial(battle.meta.mapSize[0] / (real ? 2.6 : 7)), [battle, real])
+  // world-space tiling: one texture repeat per ~2.6 units (260 m) with a DEM, a second, larger-scale sample hides the repeat.
+  // With traced land cover the colour comes from the satellite trace and the textures add only detail.
+  const land = useLandCover(battle)
+  const material = useMemo(() => splatMaterial(battle.meta.mapSize[0] / (real ? 2.6 : 7), land ?? null, battle.terrain.waterLevel), [battle, real, land])
+  // base map: painted (0), shaded relief (1), modern satellite (2, loaded on first use)
+  const baseMap = useViewer((s) => s.baseMap)
+  const sat = useSatellite(battle, baseMap === 'satellite')
+  useEffect(() => {
+    const u = material.userData.layer as { uLayer: { value: number }; satMap: { value: THREE.Texture | null } }
+    u.satMap.value = sat
+    u.uLayer.value = baseMap === 'relief' ? 1 : baseMap === 'satellite' && sat ? 2 : 0
+  }, [material, baseMap, sat])
+  if (land === undefined) return <Water battle={battle} height={height} /> // land cover still loading
   return (
     <>
       <mesh geometry={geom} material={material} receiveShadow />
@@ -79,21 +93,43 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
   )
 }
 
-/** Standard material whose map/normal/roughness lookups blend two PBR sets by a `splat` attribute. */
-function splatMaterial(repeat: number) {
+/**
+ * Standard material whose map/normal/roughness lookups blend two PBR sets by a `splat` attribute.
+ * With `land` (traced satellite cover) the ground colour is the trace's tint map, and the PBR
+ * textures contribute only their brightness detail (normalised by their mean), so fields, woods
+ * and banks keep the real landscape's colours while reading as textured ground up close.
+ */
+function splatMaterial(repeat: number, land: LandCover | null, waterLevel: number) {
   const grass = pbr('grass_ground', repeat)
   const rock = pbr('aerial_ground_rock', repeat)
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...grass, roughness: 1, metalness: 0 })
+  const m = new THREE.MeshStandardMaterial({ vertexColors: !land, ...grass, roughness: 1, metalness: 0 })
   m.normalScale.set(0.9, 0.9)
+  if (land) m.defines = { ...m.defines, USE_LAND: '' } // keep STANDARD
+  // live uniforms (shared objects, so the compiled shader sees later changes)
+  const layer = { uLayer: { value: 0 }, satMap: { value: null as THREE.Texture | null } }
+  m.userData.layer = layer
+  const tac = tacticalLayers()
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLayer = layer.uLayer
+    sh.uniforms.satMap = layer.satMap
+    sh.uniforms.zonesMap = { value: tac.zones.tex }
+    sh.uniforms.linesMap = { value: tac.lines.tex }
+    sh.uniforms.uWl = { value: waterLevel }
     sh.uniforms.rockMap = { value: rock.map }
     sh.uniforms.rockNormal = { value: rock.normalMap }
     sh.uniforms.rockRough = { value: rock.roughnessMap }
+    sh.uniforms.tintMap = { value: land?.tint ?? null }
+    sh.uniforms.coverMap = { value: land?.cover ?? null }
+    sh.uniforms.uLandHalf = { value: land?.half ?? 1 }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float splat;\nvarying float vSplat;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;')
+      .replace('#include <common>', '#include <common>\nattribute float splat;\nvarying float vSplat;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;\nuniform float uLandHalf;\nuniform float uWl;')
+      // land uv: x east, z south; the image's row 0 (north, -z) is at v = 1. (The terrain mesh sits at the origin.)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvRel = position.y - uWl;\nvWN = normal;\nvLandUv = vec2((position.x + uLandHalf) / (2.0 * uLandHalf), 1.0 - (position.z + uLandHalf) / (2.0 * uLandHalf));')
+    // the chunks below are still #include lines at this point: expand them so their code can be patched
+    for (const c of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps'] as const)
+      sh.fragmentShader = sh.fragmentShader.replace(`#include <${c}>`, THREE.ShaderChunk[c])
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D rockRough;\nvarying float vSplat;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D rockRough;\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform float uLayer;\nvarying float vSplat;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
       .replace(
         '#include <map_pars_fragment>',
         `#include <map_pars_fragment>
@@ -105,7 +141,57 @@ function splatMaterial(repeat: number) {
       )
       .replace(
         'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
-        'vec4 sampledDiffuseColor = mix( tex2( map, vMapUv ), tex2( rockMap, vMapUv ), vSplat );',
+        `vec4 sampledDiffuseColor = mix( tex2( map, vMapUv ), tex2( rockMap, vMapUv ), vSplat );
+        #ifdef USE_LAND
+          // the textures' mean linear luminance: grass 0.122, rock 0.158 (measured from the 1k diffuse maps)
+          float detail = clamp(dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / mix(0.122, 0.158, vSplat), 0.35, 2.0);
+          vec3 cover = texture2D(coverMap, vLandUv).rgb;
+          vec3 tint = texture2D(tintMap, vLandUv).rgb;
+          // our own ground palette (linear), placed by the traced cover: crops -> lush grass by greenness,
+          // forest floor under woods, earth on steep ground; the satellite adds only patchwork brightness
+          // and a light hue nudge, so the ground reads as material, not as a photo
+          const vec3 CROP = vec3(0.366, 0.347, 0.091);   // #a39f55 ripening crops
+          const vec3 GRASS = vec3(0.156, 0.262, 0.042);  // #6e8c3a lush grass
+          const vec3 EARTH = vec3(0.258, 0.165, 0.080);  // #8b7150 earth
+          const vec3 WOODS = vec3(0.048, 0.085, 0.021);  // #3e5228 forest floor
+          vec3 ground = mix(CROP, GRASS, smoothstep(0.25, 0.85, cover.g));
+          ground = mix(ground, WOODS, smoothstep(0.1, 0.7, cover.r));
+          ground = mix(ground, EARTH, vSplat * 0.8);
+          float patchwork = clamp(dot(tint, vec3(0.2126, 0.7152, 0.0722)) / 0.17, 0.7, 1.35);
+          ground = mix(ground * patchwork, tint, 0.15);
+          // painted-map contrast: higher ground turns grey-brown (bare ridges, scrub), colours a touch richer
+          float relM = vRel * 33.3; // metres above the river (relief is exaggerated x3)
+          ground = mix(ground, vec3(0.20, 0.165, 0.115), smoothstep(55.0, 170.0, relM) * 0.5 * (1.0 - 0.55 * smoothstep(0.2, 0.7, cover.r)));
+          float gl = dot(ground, vec3(0.2126, 0.7152, 0.0722));
+          ground = max(mix(vec3(gl), ground, 1.2), 0.0);
+          float det = 0.9;
+          if (uLayer > 0.5 && uLayer < 1.5) {
+            // shaded relief: hypsometric tints (deep green lowland -> yellow-green -> tan -> grey rock)
+            // under a strong north-west hillshade, like a printed relief map
+            vec3 hyp = mix(vec3(0.055, 0.17, 0.035), vec3(0.20, 0.30, 0.06), smoothstep(5.0, 60.0, relM));
+            hyp = mix(hyp, vec3(0.34, 0.27, 0.14), smoothstep(60.0, 180.0, relM));
+            hyp = mix(hyp, vec3(0.50, 0.47, 0.42), smoothstep(180.0, 380.0, relM));
+            float shade = clamp(0.3 + 1.05 * dot(normalize(vWN), normalize(vec3(-1.0, 1.25, -1.0))), 0.22, 1.45);
+            ground = hyp * shade;
+            det = 0.3;
+          } else if (uLayer > 1.5) {
+            ground = texture2D(satMap, vLandUv).rgb; // today: the 2016 image as it is
+            det = 0.25;
+          }
+          // operations map: faction zones tint the ground (still lit, so the relief reads through)
+          vec4 zo = texture2D(zonesMap, vLandUv);
+          ground = mix(ground, zo.rgb * 0.85, zo.a);
+          sampledDiffuseColor.rgb = ground * mix(1.0, detail, det);
+        #endif`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `#ifdef USE_LAND
+          // fronts and zone borders: laid over the lit ground, crisp like ink on a map
+          vec4 lo = texture2D(linesMap, vLandUv);
+          outgoingLight = mix(outgoingLight, lo.rgb, lo.a);
+        #endif
+        #include <opaque_fragment>`,
       )
       .replace(
         'vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );',
@@ -163,6 +249,9 @@ uniform float uReflect; // cap on sky reflection
 uniform float uGlint;   // sun glitter strength
 uniform float uFoam;
 uniform float uEdgeAlpha;
+uniform float uLines;   // painted-map wave lines following the shore
+uniform sampler2D uZones; // operations map (tactical.ts): faction tint
+uniform sampler2D uFronts; // and fronts / borders
 varying vec3 vWorld;
 varying vec2 vMapUv;
 
@@ -200,8 +289,21 @@ void main() {
   // foam: whitecaps on the highest crests, and a broken line along the shore
   float crest = smoothstep(1.1, 1.24, wave + 0.08 * b.w) * 0.6;
   float shore = (1.0 - smoothstep(0.0, 0.05, depth)) * smoothstep(0.5, 0.8, a.w + 0.3 * b.w) * smoothstep(0.0, 0.015, depth);
-  float foam = clamp(crest + shore * 0.7, 0.0, 1.0) * uFoam;
+  // map-painting style: two crisp white wave lines that follow the shore, breathing in and out
+  float l1c = 0.07 + 0.025 * sin(uTime * 0.7 + p.x * 0.21 + p.y * 0.17);
+  float l2c = 0.24 + 0.04 * sin(uTime * 0.45 - p.x * 0.13 + p.y * 0.19);
+  float l1 = smoothstep(l1c - 0.03, l1c, depth) * (1.0 - smoothstep(l1c, l1c + 0.03, depth));
+  float l2 = smoothstep(l2c - 0.035, l2c, depth) * (1.0 - smoothstep(l2c, l2c + 0.035, depth));
+  float lines = (l1 + l2 * 0.5) * smoothstep(0.2, 0.55, c.w + 0.45 * a.w) * uLines;
+  float foam = clamp(crest + shore * 0.7, 0.0, 1.0) * uFoam + lines;
   col = mix(col, vec3(0.93, 0.93, 0.89), foam);
+
+  // operations map, carried across the water (canvas row 0 = north)
+  vec2 tuv = vec2(vMapUv.x, 1.0 - vMapUv.y);
+  vec4 zo = texture2D(uZones, tuv);
+  col = mix(col, zo.rgb * 0.85, zo.a * 0.25);
+  vec4 lo = texture2D(uFronts, tuv);
+  col = mix(col, lo.rgb, lo.a);
 
   // soft shoreline: a little translucent at the edge so the muddy bank shows through
   gl_FragColor = vec4(col, mix(uEdgeAlpha, 1.0, smoothstep(0.0, 0.35, depth)));
@@ -214,7 +316,7 @@ function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
   const [w, d] = battle.meta.mapSize
   const { geo, mat } = useMemo(() => {
     // depth below the waterline, sampled from the terrain, drives shallows and shore foam
-    const N = 512
+    const N = battle.terrain.dem ? 1024 : 512
     const dd = new Uint8Array(N * N * 4)
     const wl = battle.terrain.waterLevel
     for (let j = 0; j < N; j++)
@@ -257,15 +359,27 @@ function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
           uGlint: { value: dio ? 0.35 : 1 },
           uFoam: { value: dio ? 0.35 : 1 },
           uEdgeAlpha: { value: dio ? 0.6 : 1 },
+          uLines: { value: dio ? 0.85 : 0 },
+          uZones: { value: null },
+          uFronts: { value: null },
         },
       ]),
     })
     // textures must not go through UniformsUtils.merge (it clones them)
     mat.uniforms.uRipple.value = rippleNormals()
     mat.uniforms.uDepth.value = depthTex
+    mat.uniforms.uZones.value = tacticalLayers().zones.tex
+    mat.uniforms.uFronts.value = tacticalLayers().lines.tex
     const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)
     return { geo, mat }
   }, [w, d, battle, height])
+  // traced land cover: the measured water colour, pulled towards the clear blue of a painted map
+  const land = useLandCover(battle)
+  useEffect(() => {
+    if (!land) return
+    mat.uniforms.uShallow.value.copy(land.water).multiplyScalar(1.1).lerp(new THREE.Color('#5d9fb0'), 0.65)
+    mat.uniforms.uDeep.value.copy(land.water).multiplyScalar(0.6).lerp(new THREE.Color('#1c4f6e'), 0.7)
+  }, [land, mat])
   useEffect(() => () => {
     geo.dispose()
     mat.uniforms.uRipple.value.dispose()
@@ -331,11 +445,16 @@ function rippleNormals() {
 /* Forest: instanced two-tier conifers on the hills, away from action  */
 /* ------------------------------------------------------------------ */
 
+/** Tree models from the pipeline, used in place of tree_pine / the procedural trees when listed in the manifest. */
+const TREE_VARIANTS = ['tree_pine_q2', 'tree_pine_q3', 'tree_broad_q1', 'tree_broad_q10']
+
 export function Forest({ battle, height }: { battle: Battle; height: HeightFn }) {
   const lower = useRef<THREE.InstancedMesh>(null!)
   const upper = useRef<THREE.InstancedMesh>(null!)
   const dio = !!battle.terrain.dem
+  const land = useLandCover(battle)
   const trees = useMemo(() => {
+    if (land === undefined) return []
     const [w, d] = battle.meta.mapSize
     const wl = battle.terrain.waterLevel
     const half = battle.terrain.riverWidth / 2
@@ -348,26 +467,31 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
     const keepOut: [number, number, number][] = []
     for (const s of battle.structures) keepOut.push([s.pos[0], s.pos[1], Math.hypot(s.size[0], s.size[1]) / 2 + (s.kind === 'city' ? (real ? 2.5 : 14) : real ? 1.2 : 6)])
     for (const p of battle.phases) for (const u of p.units) keepOut.push([u.pos[0], u.pos[1], real ? 3 : 9])
-    const out: [number, number, number, number][] = []
+    const out: [number, number, number, number, number][] = [] // x, y, z, scale, pine-ness (0 plain .. 1 hills)
     const want = real ? 2200 : 1800
     const bank = real ? 2.6 : 9
-    for (let i = 0; i < want * 6 && out.length < want; i++) {
+    for (let i = 0; i < want * (land ? 14 : 6) && out.length < want; i++) {
       const x = (hash(i * 1.37 + 0.11) * 0.96) * w
       const z = (hash(i * 2.91 + 5.3) * 0.96) * d
-      if (distToPolyline(x, z, river) < half + bank) continue
+      if (!land && distToPolyline(x, z, river) < half + bank) continue // (traced cover marks the real river)
       if (keepOut.some(([kx, kz, r]) => (x - kx) ** 2 + (z - kz) ** 2 < r * r)) continue
       if (battle.supplyRoutes.some((r) => r.kind !== 'river' && distToPolyline(x, z, r.path) < (real ? 0.8 : 3))) continue
       const h = height(x, z)
       const rel = h - wl
       if (real && rel < 0.15) continue // shoals and flood plain
-      // woods favour the hills and form clumps (fBm), with sparse trees on the plain
+      // traced land cover: trees where the satellite shows woods, plus a few field-edge trees on the plain;
+      // otherwise woods favour the hills and form clumps (fBm), with sparse trees on the plain
+      const cov = land ? coverAt(land, x, z) : null
+      if (cov && cov[2] > 0.3) continue // open water
       const clump = fbm(x * 0.06 + 11, z * 0.06 - 4)
-      const p = THREE.MathUtils.clamp((rel - 1.5 * V) / (5 * V), 0, 1) * 0.85 + Math.max(0, clump) * 0.9 - (real ? 0.3 : 0.15)
+      const p = cov
+        ? cov[0] * 1.1 + 0.025
+        : THREE.MathUtils.clamp((rel - 1.5 * V) / (5 * V), 0, 1) * 0.85 + Math.max(0, clump) * 0.9 - (real ? 0.3 : 0.15)
       if (hash(i * 9.1 + 2.2) + 0.5 > p) continue
-      out.push([x, h, z, (0.7 + (hash(i * 4.3) + 0.5) * 0.7) * e])
+      out.push([x, h, z, (0.7 + (hash(i * 4.3) + 0.5) * 0.7) * e, THREE.MathUtils.clamp((rel - 1.0 * V) / (4 * V), 0.15, 0.9)])
     }
     return out
-  }, [battle, height])
+  }, [battle, height, land])
 
   useLayoutEffect(() => {
     if (!lower.current || !upper.current) return // the pipeline's tree model is drawn instead
@@ -406,6 +530,40 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
       })),
     [trees],
   )
+  // Quaternius CC0 trees (pipeline/import_vendor.py) when present: pines on the hills, broadleaf on the plain
+  const manifest = useModelManifest()
+  const variants = useMemo(() => (manifest ? TREE_VARIANTS.filter((n) => manifest[n]) : []), [manifest])
+  const variantTrees = useMemo(() => {
+    if (!variants.length) return []
+    const pines = variants.filter((n) => n.startsWith('tree_pine'))
+    const broads = variants.filter((n) => !n.startsWith('tree_pine'))
+    const byName = new Map<string, number[]>(variants.map((n) => [n, []]))
+    trees.forEach(([, , , , pine], i) => {
+      const wantPine = hash(i * 3.7) + 0.5 < pine
+      const pool = (wantPine && pines.length) || !broads.length ? pines : broads
+      byName.get(pool[Math.floor((hash(i * 5.3) + 0.5) * pool.length) % pool.length])!.push(i)
+    })
+    return variants.map((name) => ({
+      name,
+      instances: (info: { height: number }): Instance[] =>
+        byName.get(name)!.map((i) => {
+          const [x, y, z, s] = trees[i]
+          return {
+            x,
+            y,
+            z,
+            rot: (hash(i * 6.1) + 0.5) * Math.PI * 2,
+            scale: ((s * 2.8) / info.height) * (name.startsWith('tree_pine') ? 1.25 : 1),
+            // pines keep their texture; the pale broadleaf texture is deepened to a summer olive green
+            tint: name.startsWith('tree_pine')
+              ? new THREE.Color(hash(i * 2.3) > 0.15 ? '#8fa070' : '#7d9468').offsetHSL(hash(i * 8.3) * 0.02, 0, hash(i * 5.7) * 0.05)
+              : new THREE.Color(hash(i * 2.3) > 0.2 ? '#7f9658' : '#6c8a55').offsetHSL(hash(i * 8.3) * 0.02, 0, hash(i * 5.7) * 0.05),
+          }
+        }),
+    }))
+  }, [variants, trees])
+  if (land === undefined) return null // waiting for the land cover that places the trees
+  if (variants.length) return <>{variantTrees.map((v) => <ModelOr key={v.name} name={v.name} instances={v.instances} fallback={null} />)}</>
   return (
     <ModelOr
       name="tree_pine"
@@ -445,6 +603,7 @@ const PLASTER = '#c9bea6' // lime plaster, weathered
 export function Structures({ battle, height, phase }: { battle: Battle; height: HeightFn; phase: Phase | undefined }) {
   const { l } = useT()
   const removed = new Set(phase?.structuresRemoved ?? [])
+  const banners = useViewer((st) => st.showLabels) // castle banners (Counters) replace the plain names
   return (
     <>
       {battle.structures.map((s) => {
@@ -455,7 +614,7 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
             {s.kind === 'city' && <City w={s.size[0]} d={s.size[1]} seed={s.id.length * 7.3} outline={s.outline as P2[] | undefined} gateSpec={s.gates as GateSpec[] | undefined} walls={s.walls as P2[][]} e={detailScale(battle)} />}
             {s.kind === 'fort' && <Fort w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
             {s.kind === 'bridge' && <Bridge w={s.size[0]} d={s.size[1]} e={detailScale(battle)} stakes={s.barrier} />}
-            {s.kind !== 'bridge' && (
+            {s.kind !== 'bridge' && !banners && (
               <Html
                 position={s.kind === 'city' ? [0, 2.2, 0] : [0, 0.5, s.size[1] / 2 + 3.2]}
                 center

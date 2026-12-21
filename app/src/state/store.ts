@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import type { ViewMode } from '../schema/battle'
 
 export type Lang = 'zh' | 'en'
+/** Ground layer: our painted landscape, a shaded-relief map, or the modern (2016) satellite view. */
+export type BaseMap = 'painted' | 'relief' | 'satellite'
 
 interface ViewerState {
   battleId: string
@@ -10,6 +12,10 @@ interface ViewerState {
   phaseIndex: number // target phase in the resolved list
   playing: boolean
   showSupply: boolean
+  showUnits: boolean // 3D figures (off by default: the operations map uses counters)
+  showTactical: boolean // fronts, zones and operation arrows
+  showLabels: boolean // city banners and unit counters
+  baseMap: BaseMap
   panel: 'phase' | 'background' | 'people' | 'compare'
   hiUnit: string | null // unit under the pointer (in the scene or the side panel): shows its label
   setHiUnit: (id: string | null) => void
@@ -18,6 +24,10 @@ interface ViewerState {
   goTo: (i: number) => void
   setPlaying: (p: boolean) => void
   toggleSupply: () => void
+  toggleUnits: () => void
+  toggleTactical: () => void
+  toggleLabels: () => void
+  setBaseMap: (b: BaseMap) => void
   setPanel: (p: ViewerState['panel']) => void
 }
 
@@ -30,6 +40,10 @@ export const useViewer = create<ViewerState>((set) => ({
   phaseIndex: 0,
   playing: false,
   showSupply: true,
+  showUnits: false,
+  showTactical: true,
+  showLabels: true,
+  baseMap: 'painted',
   panel: 'phase',
   hiUnit: null,
   setHiUnit: (hiUnit) => set({ hiUnit }),
@@ -42,5 +56,9 @@ export const useViewer = create<ViewerState>((set) => ({
   goTo: (phaseIndex) => set({ phaseIndex }),
   setPlaying: (playing) => set({ playing }),
   toggleSupply: () => set((s) => ({ showSupply: !s.showSupply })),
+  toggleUnits: () => set((s) => ({ showUnits: !s.showUnits })),
+  toggleTactical: () => set((s) => ({ showTactical: !s.showTactical })),
+  toggleLabels: () => set((s) => ({ showLabels: !s.showLabels })),
+  setBaseMap: (baseMap) => set({ baseMap }),
   setPanel: (panel) => set({ panel }),
 }))

@@ -1,0 +1,9 @@
+{
+  "water": [
+    0.288,
+    0.477,
+    0.336
+  ],
+  "cell_m": 25.390625,
+  "source": "traced from Sentinel-2 cloudless 2016 (EOX, CC BY 4.0)"
+}

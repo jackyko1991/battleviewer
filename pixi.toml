@@ -19,9 +19,12 @@ fonttools = ">=4.69.1,<5"
 histmaps = { cmd = "python -I tools/maps/prepare_historical_maps.py", description = "Resize public-domain historical map plates (needs data/raw/herrmann)" }
 glyphs = { cmd = "python -I tools/fonts/build_banner_glyphs.py", description = "Extract period-script banner glyph outlines (needs data/raw/fonts)" }
 textures = { cmd = "python -I tools/textures/prepare_textures.py", description = "Copy Poly Haven CC0 textures into the app (needs data/raw/polyhaven)" }
+vendor = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P pipeline/import_vendor.py", description = "Convert the CC0 sources in assets-src/vendor into raw models (macOS Blender path)" }
 make-assets = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P pipeline/make_assets.py", description = "Build the project's own low-poly models in Blender into assets-src/raw (macOS Blender path)" }
 assets = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P pipeline/normalize_assets.py", description = "Normalise raw .glb models in assets-src/raw into app/public/assets/models (macOS Blender path)" }
 dem = { cmd = "python -I tools/terrain/build_battle_dem.py", description = "Build battle heightmaps from Copernicus GLO-30 (needs data/raw/dem)" }
+imagery = { cmd = "python -I tools/terrain/build_battle_imagery.py", description = "Fetch Sentinel-2 cloudless 2016 imagery (EOX, CC BY 4.0) and warp it onto the battle terrain" }
+imagery-clean = { cmd = "python -I tools/terrain/clean_imagery.py", description = "Trace the battle imagery into land cover, a soft colour map and water colour for the app" }
 theatre = { cmd = "python -I tools/map/build_theatre_relief.py", description = "Build high-resolution strategic relief from Terrain Tiles (needs data/raw/terrain)" }
 basemap = { cmd = "python -I tools/map/build_basemap.py", description = "Build map relief + rivers from Natural Earth (needs data/raw/naturalearth)" }
 install = { cmd = "npm install", cwd = "app" }

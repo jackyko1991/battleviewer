@@ -273,12 +273,12 @@
         "en": "Mongol horse archer (low-poly model)"
       },
       "holder": {
-        "zh": "BattleViewer 專案",
-        "en": "BattleViewer project"
+        "zh": "Quaternius（馬）；BattleViewer 專案（騎手）",
+        "en": "Quaternius (horse); BattleViewer project (rider)"
       },
-      "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
+      "source": "https://poly.pizza/m/qvTrSG9pZF",
       "license": "CC0 1.0",
-      "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+      "changes": "Quaternius Horse (CC0) frozen in its Idle pose, with a rider built in Blender (pipeline/make_assets.py); normalised by pipeline/normalize_assets.py"
     },
     {
       "file": "app/public/assets/models/ship_junk.glb",
@@ -307,6 +307,118 @@
       "source": "https://github.com/jackyko1991/battleviewer/blob/main/pipeline/make_assets.py",
       "license": "CC0 1.0",
       "changes": "Built procedurally in Blender (pipeline/make_assets.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/tree_pine_q2.glb",
+      "title": {
+        "zh": "松樹（Quaternius 低多邊形樹木包）",
+        "en": "Pine (Quaternius Textured LowPoly Trees)"
+      },
+      "holder": {
+        "zh": "Quaternius",
+        "en": "Quaternius"
+      },
+      "source": "https://quaternius.itch.io/textured-lowpoly-trees",
+      "license": "CC0 1.0",
+      "changes": "Textures attached and leaves alpha-cut (pipeline/import_vendor.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/tree_pine_q3.glb",
+      "title": {
+        "zh": "松樹（Quaternius 低多邊形樹木包）",
+        "en": "Pine (Quaternius Textured LowPoly Trees)"
+      },
+      "holder": {
+        "zh": "Quaternius",
+        "en": "Quaternius"
+      },
+      "source": "https://quaternius.itch.io/textured-lowpoly-trees",
+      "license": "CC0 1.0",
+      "changes": "Textures attached and leaves alpha-cut (pipeline/import_vendor.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/tree_broad_q1.glb",
+      "title": {
+        "zh": "闊葉樹（Quaternius 低多邊形樹木包）",
+        "en": "Broadleaf tree (Quaternius Textured LowPoly Trees)"
+      },
+      "holder": {
+        "zh": "Quaternius",
+        "en": "Quaternius"
+      },
+      "source": "https://quaternius.itch.io/textured-lowpoly-trees",
+      "license": "CC0 1.0",
+      "changes": "Textures attached and leaves alpha-cut (pipeline/import_vendor.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/assets/models/tree_broad_q10.glb",
+      "title": {
+        "zh": "闊葉樹（Quaternius 低多邊形樹木包）",
+        "en": "Broadleaf tree (Quaternius Textured LowPoly Trees)"
+      },
+      "holder": {
+        "zh": "Quaternius",
+        "en": "Quaternius"
+      },
+      "source": "https://quaternius.itch.io/textured-lowpoly-trees",
+      "license": "CC0 1.0",
+      "changes": "Textures attached and leaves alpha-cut (pipeline/import_vendor.py), normalised by pipeline/normalize_assets.py"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-tint.jpg",
+      "title": {
+        "zh": "襄樊地表色彩（由衛星影像描繪）",
+        "en": "Xiangyang ground colour (traced from satellite imagery)"
+      },
+      "holder": {
+        "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
+        "en": "EOX IT Services GmbH (Sentinel-2 cloudless 2016, contains modified Copernicus Sentinel data 2016)"
+      },
+      "source": "https://s2maps.eu",
+      "license": "CC BY 4.0",
+      "changes": "Modern built-up areas replaced with surrounding countryside, classified into land cover and colour-graded (tools/terrain/clean_imagery.py)"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-cover.png",
+      "title": {
+        "zh": "襄樊地表覆蓋（由衛星影像描繪）",
+        "en": "Xiangyang land cover (traced from satellite imagery)"
+      },
+      "holder": {
+        "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
+        "en": "EOX IT Services GmbH (Sentinel-2 cloudless 2016, contains modified Copernicus Sentinel data 2016)"
+      },
+      "source": "https://s2maps.eu",
+      "license": "CC BY 4.0",
+      "changes": "Modern built-up areas replaced with surrounding countryside, classified into land cover and colour-graded (tools/terrain/clean_imagery.py)"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-water.png",
+      "title": {
+        "zh": "襄樊漢水河道（由衛星影像描繪）",
+        "en": "Xiangyang river outline (traced from satellite imagery)"
+      },
+      "holder": {
+        "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
+        "en": "EOX IT Services GmbH (Sentinel-2 cloudless 2016, contains modified Copernicus Sentinel data 2016)"
+      },
+      "source": "https://s2maps.eu",
+      "license": "CC BY 4.0",
+      "changes": "Water traced (colour, texture, elevation; modern bridges closed over) into a signed distance to the shore (tools/terrain/clean_imagery.py)"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-sat.jpg",
+      "title": {
+        "zh": "襄樊現代衛星影像（2016）",
+        "en": "Xiangyang modern satellite image (2016)"
+      },
+      "holder": {
+        "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
+        "en": "EOX IT Services GmbH (Sentinel-2 cloudless 2016, contains modified Copernicus Sentinel data 2016)"
+      },
+      "source": "https://s2maps.eu",
+      "license": "CC BY 4.0",
+      "changes": "Reprojected to the battle map, atmospheric veil lifted, lightly colour-graded (tools/terrain/clean_imagery.py)"
     }
   ]
 }

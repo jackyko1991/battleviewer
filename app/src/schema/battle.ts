@@ -55,6 +55,32 @@ const Camera = z.object({ target: Vec2, distance: z.number().positive(), pitch: 
 
 const SupplyState = z.object({ route: z.string(), status: z.enum(['open', 'contested', 'cut']) })
 
+/*
+ * Tactical overlay (Hearts-of-Iron-style operations map), per phase, in map units like everything else.
+ * Arrows: an operation's axis, drawn as a wide chevron arrow draped on the ground, tail to head.
+ * Fronts: a faction's line, drawn with teeth facing the enemy (towards `toward`; by default the centre
+ *   of a closed ring, else the right-hand side of the line as drawn: going east, the teeth face south).
+ * Zones: ground a faction holds, tinted in its colour (later zones paint over earlier ones).
+ */
+export const Arrow = z.object({
+  faction: z.string(),
+  kind: z.enum(['attack', 'relief', 'retreat', 'bombard']).default('attack'),
+  path: z.array(Vec2).min(2),
+  label: L10n.optional(),
+  /** The operation failed: the arrow stops short with a ✕ at its head. */
+  fails: z.boolean().default(false),
+})
+export type Arrow = z.infer<typeof Arrow>
+export const Front = z.object({
+  faction: z.string(),
+  path: z.array(Vec2).min(2),
+  closed: z.boolean().default(false),
+  toward: Vec2.optional(),
+})
+export type Front = z.infer<typeof Front>
+export const Zone = z.object({ faction: z.string(), polygon: z.array(Vec2).min(3) })
+export type Zone = z.infer<typeof Zone>
+
 export const Phase = z.object({
   id: z.string(),
   order: z.number(), // ordering within the resolved list; story phases may slot between history phases
@@ -69,6 +95,9 @@ export const Phase = z.object({
   units: z.array(UnitSnapshot),
   supply: z.array(SupplyState).default([]),
   structuresRemoved: z.array(z.string()).default([]),
+  arrows: z.array(Arrow).default([]),
+  fronts: z.array(Front).default([]),
+  zones: z.array(Zone).default([]),
 })
 export type Phase = z.infer<typeof Phase>
 
@@ -152,6 +181,11 @@ export const Battle = z.object({
      */
     dem: z.string().optional(),
     demWaterM: z.number().default(0),
+    /**
+     * Paint the terrain from traced satellite land cover (tools/terrain/clean_imagery.py):
+     * terrain/<dem>-tint.jpg (colour), -cover.png (forest, field greenness, water), -cover.json.
+     */
+    imagery: z.boolean().default(false),
     /** Procedural hills, used only without a DEM. */
     hills: z.array(z.object({ pos: Vec2, radius: z.number(), height: z.number() })).default([]),
   }),
@@ -194,6 +228,8 @@ export function validateBattleRefs(b: Battle): string[] {
     }
     for (const s of p.supply) if (!routeIds.has(s.route)) errs.push(`phase ${p.id}: unknown route ${s.route}`)
     for (const s of p.structuresRemoved) if (!structIds.has(s)) errs.push(`phase ${p.id}: unknown structure ${s}`)
+    for (const o of [...p.arrows, ...p.fronts, ...p.zones])
+      if (!factionIds.has(o.faction)) errs.push(`phase ${p.id}: tactical overlay with unknown faction ${o.faction}`)
   }
   return errs
 }

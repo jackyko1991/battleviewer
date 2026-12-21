@@ -246,3 +246,13 @@ Vegetation and land use **U**: 守城錄 mentions crops and cattle in the suburb
 - 《元史·伯顏傳》 (卷127) and 《元史·世祖本紀》 卷8 for 1273–76 dates.
 - Convert 咸淳九年正月/二月 to Julian dates (Academia Sinica 兩千年中西曆轉換).
 - 《武經總要》 juan numbers for 陣圖 on Wikisource.
+
+## Re-registration on the traced river (2026-12-21)
+
+The river is now traced from Sentinel-2 2016 imagery (`xiangyang-water.png`, true width, sandbars, islands); the imagery agrees with the Copernicus DEM (water/low-ground overlap peaks at zero offset). Against it, the earlier city geometry sat ≈ 0.9 km too far north (臨漢門 at z ≈ −4.8 instead of the OSM +4, the north wall in mid-river). Changes, all **R**:
+
+- **Xiangyang**: outline turned 25° clockwise (the wall runs with the river bank and the visible E/W moat strips), scaled to 0.70 × 0.78 (Song city more compact than the Ming wall, §1.3: perimeter ≈ 5.5 km), 臨漢門 pinned at its OSM position (−1, 4). Moat path moved with it (width 200 m).
+- **Fancheng**: same 25° turn, river gate on the north bank at (−3, −4.5) (米公祠 waterfront).
+- **Floating bridge**: shortest crossing 臨漢門 → Fancheng river gate.
+- **River centreline, Song river routes, fleet positions**: moved onto the traced water.
+- The 13th-c. channel ran closer to the north wall (§1.2, Ming shift north); today's bank is used as the best available.

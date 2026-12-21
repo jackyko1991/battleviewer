@@ -32,6 +32,49 @@ export function loadDem(name: string): Promise<Dem> {
   return p
 }
 
+/**
+ * The traced river (tools/terrain/clean_imagery.py): signed distance to the real shore in map units
+ * (+ in the water) over the whole map, so the river keeps its true, varying width, sandbars and islands.
+ */
+export type WaterSdf = { n: number; half: number; d: Float32Array }
+
+const waterCache = new Map<string, Promise<WaterSdf | null>>()
+export function loadWater(name: string, half: number): Promise<WaterSdf | null> {
+  let p = waterCache.get(name)
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}terrain/${name}-water.png`)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+      .then((bmp) => {
+        const c = new OffscreenCanvas(bmp.width, bmp.height)
+        const g = c.getContext('2d')!
+        g.drawImage(bmp, 0, 0)
+        const px = g.getImageData(0, 0, bmp.width, bmp.height).data
+        const d = new Float32Array(bmp.width * bmp.height)
+        for (let i = 0; i < d.length; i++) d[i] = (px[i * 4] - 128) / 12
+        return { n: bmp.width, half, d }
+      })
+      .catch(() => null)
+    waterCache.set(name, p)
+  }
+  return p
+}
+
+/** Signed distance to the traced shore (map units, + in the water), bilinear. */
+export function waterDepthAt(w: WaterSdf, x: number, z: number): number {
+  const fx = Math.max(0, Math.min(w.n - 1.001, ((x + w.half) / (2 * w.half)) * w.n - 0.5))
+  const fz = Math.max(0, Math.min(w.n - 1.001, ((z + w.half) / (2 * w.half)) * w.n - 0.5))
+  const i = Math.floor(fx)
+  const j = Math.floor(fz)
+  const u = fx - i
+  const v = fz - j
+  const a = w.d[j * w.n + i]
+  const b = w.d[j * w.n + i + 1]
+  const c = w.d[(j + 1) * w.n + i]
+  const e = w.d[(j + 1) * w.n + i + 1]
+  return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v
+}
+
 /** Bilinear sample of a DEM in metres (clamped at the edges). */
 export function sampleDem(d: Dem, x: number, z: number): number {
   const fx = Math.max(0, Math.min(d.cols - 1.001, (x - d.x0) / d.cell - 0.5))
@@ -53,9 +96,17 @@ export function sampleDem(d: Dem, x: number, z: number): number {
  */
 export const RELIEF_X = 3
 
-export function makeHeightFn(b: Battle, dem?: Dem): HeightFn {
+/** With a traced river, the bed shelves to full depth over this distance from the shore (map units). */
+const SHELF = 1.5
+
+export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): HeightFn {
   const { riverWidth, waterLevel, hills } = b.terrain
-  const channels = [{ path: riverPath(b), half: riverWidth / 2 }, ...b.terrain.tributaries.map((t) => ({ path: catmullRom(t.path, 12), half: t.width / 2 }))]
+  type Channel = { path: Vec2[]; half: number; sdf?: WaterSdf }
+  // the traced river replaces the main centreline channel (one width everywhere); side streams stay paths
+  const channels: Channel[] = [
+    water ? { path: [], half: SHELF, sdf: water } : { path: riverPath(b), half: riverWidth / 2 },
+    ...b.terrain.tributaries.map((t) => ({ path: catmullRom(t.path, 12), half: t.width / 2 })),
+  ]
   const pads = b.structures.filter((s) => s.kind !== 'bridge' && s.kind !== 'spring')
   // with a DEM: a channel deep enough to read, in banks shelving over ~200 m;
   // the procedural ground keeps its old profile
@@ -74,14 +125,19 @@ export function makeHeightFn(b: Battle, dem?: Dem): HeightFn {
       h += hl.height * RELIEF * Math.exp(-d2 * 2.2) * (1 + 0.18 * fbm(x * 0.09 + hl.pos[0], z * 0.09))
     }
     // rolling country away from the flood plain
-    const away = smoothstep(riverWidth / 2 + 14, riverWidth / 2 + 60, distToPolyline(x, z, channels[0].path))
+    const away = smoothstep(riverWidth / 2 + 14, riverWidth / 2 + 60, distToPolyline(x, z, riverPath(b)))
     h += away * (2.6 * Math.max(0, fbm(x * 0.018 + 3.1, z * 0.018 - 1.7) + 0.15))
     return h
   }
 
   const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.08 : 0), baseHeight(p.pos[0], p.pos[1])))
   let distAt: ((ci: number, x: number, z: number) => number) | null = null
-  const dist = (ci: number, x: number, z: number) => (distAt ? distAt(ci, x, z) : distToPolyline(x, z, channels[ci].path))
+  // distance from a channel's middle: for the traced river, SHELF minus the signed shore distance
+  const dist = (ci: number, x: number, z: number) => {
+    const sdf = channels[ci].sdf
+    if (sdf) return SHELF - waterDepthAt(sdf, x, z)
+    return distAt ? distAt(ci, x, z) : distToPolyline(x, z, channels[ci].path)
+  }
   const full: HeightFn = (x, z) => {
     let h = baseHeight(x, z)
     // terrace pads under cities/forts at their own ground level (a fort on a hill stays on top)

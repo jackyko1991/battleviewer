@@ -289,10 +289,86 @@ def infantry_mongol():
     rod('quiver', (0.3, 0.12, 0.62), (0.33, 0.18, 1.12), 0.07, 0.06, leather, seg=6)
 
 
+VENDOR = os.path.join(ROOT, 'assets-src', 'vendor', 'quaternius')
+
+
+def vendor_horse(height=1.7):
+    """
+    The Quaternius horse (CC0, poly.pizza/m/qvTrSG9pZF), frozen in its Idle pose as a static
+    mesh, facing -Y, scaled to a steppe horse (~1.35 m at the withers, ears ~`height`), centred,
+    hooves on the ground. Returns (saddle y, back height, half width of the barrel) for the rider.
+    """
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(VENDOR, 'Horse.glb'))
+    new = [o for o in bpy.data.objects if o not in before]
+    arm = next((o for o in new if o.type == 'ARMATURE'), None)
+    if arm is not None:
+        act = bpy.data.actions.get('AnimalArmature|Idle')
+        if act is not None:
+            arm.animation_data_create()
+            arm.animation_data.action = act
+        bpy.context.scene.frame_set(1)
+    dg = bpy.context.evaluated_depsgraph_get()
+    meshes = []
+    for o in new:
+        if o.type != 'MESH' or not o.data.materials:  # skip rig helpers (an untextured Icosphere)
+            continue
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+        me.transform(o.matrix_world)
+        st = bpy.data.objects.new(o.name + '_static', me)
+        bpy.context.scene.collection.objects.link(st)
+        meshes.append(st)
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for o in meshes:
+        for p in o.data.polygons:
+            p.use_smooth = False
+        # about half the triangles: the horse is drawn hundreds of times. Weld the seams the source
+        # splits at every material edge first, or the collapse tears the head and hooves apart
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        bm.to_mesh(o.data)
+        bm.free()
+        mod = o.modifiers.new('decimate', 'DECIMATE')
+        mod.ratio = 0.5
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    verts = lambda: [v.co for o in meshes for v in o.data.vertices]
+    xs = [v.x for v in verts()]
+    ys = [v.y for v in verts()]
+    if max(xs) - min(xs) > max(ys) - min(ys):  # lying along X: turn onto Y
+        for o in meshes:
+            o.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))
+    vs = verts()
+    zmin = min(v.z for v in vs)
+    h = max(v.z for v in vs) - zmin
+    yc = (min(v.y for v in vs) + max(v.y for v in vs)) / 2
+    head = [v.y for v in vs if v.z > zmin + 0.8 * h]
+    if sum(head) / len(head) > yc:  # head towards +Y: turn round to face -Y
+        for o in meshes:
+            o.data.transform(Matrix.Rotation(math.pi, 4, 'Z'))
+    vs = verts()
+    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+    k = height / (hi.z - lo.z)
+    m = Matrix.Scale(k, 4) @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)))
+    for o in meshes:
+        o.data.transform(m)
+    vs = verts()
+    L = max(v.y for v in vs) - min(v.y for v in vs)
+    legs = [v.y for v in vs if v.z < 0.2 * height]
+    mid = (min(legs) + max(legs)) / 2  # the barrel's middle: halfway between fore and hind hooves
+    back = max(v.z for v in vs if abs(v.y - mid) < 0.06 * L and abs(v.x) < 0.12)
+    half = max(abs(v.x) for v in vs if back - 0.45 < v.z < back - 0.1 and abs(v.y - mid) < 0.2 * L)
+    return mid, back, half
+
+
 def cavalry_mongol():
     """
-    Mongol horse archer: a small, stocky steppe horse (about 13 hands) with a coloured saddle
-    cloth; the rider in a deel with fur-brimmed helmet, short stirrups and a recurve bow.
+    Mongol horse archer: the Quaternius CC0 horse (or, without it, a faceted stand-in) with a
+    coloured saddle cloth; the rider in a deel with fur-brimmed helmet, short stirrups and a
+    recurve bow (placeholder rider, see the project notes on figure models).
     """
     deel = mat('faction_deel', '#ffffff', 0.9)
     cloth = mat('faction_saddlecloth', '#ffffff', 0.85)
@@ -305,24 +381,29 @@ def cavalry_mongol():
     fur = mat('fur', '#6b5238', 1.0)
     skin = mat('skin', '#b48a64', 0.8)
     bow_m = mat('bow', '#4a3020', 0.6)
-    # horse, facing -Y
-    rod('barrel', (0, 0.55, 1.0), (0, -0.5, 1.05), 0.3, 0.32, coat, seg=8)
-    ball('chest', 0.3, y=-0.52, z=1.05, material=coat, u=8, v=5)
-    ball('rump', 0.3, y=0.52, z=1.02, material=coat, u=8, v=5)
-    beam('neck', (0, -0.6, 1.1), (0, -0.88, 1.6), 0.2, 0.3, coat)
-    beam('head', (0, -0.84, 1.66), (0, -1.2, 1.32), 0.17, 0.22, coat)
-    beam('mane', (0, -0.52, 1.28), (0, -0.83, 1.72), 0.06, 0.14, mane)
-    rod('tail', (0, 0.78, 1.12), (0, 0.92, 0.5), 0.07, 0.04, mane, seg=5)
-    for sx in (-0.15, 0.15):
-        for sy, lean in ((-0.45, -0.05), (0.45, 0.05)):
-            rod(f'leg{sx}{sy}', (sx, sy, 0.95), (sx, sy + lean, 0.08), 0.06, 0.04, coat, seg=5)
-            box(f'hoof{sx}{sy}', 0.1, 0.12, 0.08, x=sx, y=sy + lean, material=hoof)
-    box('saddlecloth', 0.7, 0.62, 0.05, y=-0.02, z=1.28, material=cloth)
+    if os.path.exists(os.path.join(VENDOR, 'Horse.glb')):
+        sy, back, half = vendor_horse()
+    else:
+        rod('barrel', (0, 0.55, 1.0), (0, -0.5, 1.05), 0.3, 0.32, coat, seg=8)
+        ball('chest', 0.3, y=-0.52, z=1.05, material=coat, u=8, v=5)
+        ball('rump', 0.3, y=0.52, z=1.02, material=coat, u=8, v=5)
+        beam('neck', (0, -0.6, 1.1), (0, -0.88, 1.6), 0.2, 0.3, coat)
+        beam('head', (0, -0.84, 1.66), (0, -1.2, 1.32), 0.17, 0.22, coat)
+        beam('mane', (0, -0.52, 1.28), (0, -0.83, 1.72), 0.06, 0.14, mane)
+        rod('tail', (0, 0.78, 1.12), (0, 0.92, 0.5), 0.07, 0.04, mane, seg=5)
+        for sx in (-0.15, 0.15):
+            for ly, lean in ((-0.45, -0.05), (0.45, 0.05)):
+                rod(f'leg{sx}{ly}', (sx, ly, 0.95), (sx, ly + lean, 0.08), 0.06, 0.04, coat, seg=5)
+                box(f'hoof{sx}{ly}', 0.1, 0.12, 0.08, x=sx, y=ly + lean, material=hoof)
+        sy, back, half = -0.02, 1.33, 0.3
+    # saddle cloth and rider, placed on the horse's back (the rider was drawn for a back at 1.33 m)
+    before = set(bpy.context.scene.objects)
+    box('saddlecloth', half * 2 + 0.12, 0.62, 0.05, y=-0.02, z=1.28, material=cloth)
     box('saddle', 0.36, 0.4, 0.1, y=-0.02, z=1.32, material=saddle)
-    # rider: short stirrups, knees forward and out
+    kx = half + 0.04  # knees just outside the barrel
     for sx in (-1, 1):
-        beam(f'thigh{sx}', (0.12 * sx, 0.02, 1.48), (0.3 * sx, -0.2, 1.32), 0.11, 0.12, deel)
-        beam(f'shin{sx}', (0.3 * sx, -0.2, 1.32), (0.27 * sx, -0.06, 1.02), 0.1, 0.12, boot)
+        beam(f'thigh{sx}', (0.12 * sx, 0.02, 1.48), (kx * sx, -0.2, 1.32), 0.11, 0.12, deel)
+        beam(f'shin{sx}', (kx * sx, -0.2, 1.32), ((kx - 0.03) * sx, -0.06, 1.02), 0.1, 0.12, boot)
     rod('torso', (0, 0.02, 1.4), (0, 0, 1.86), 0.2, 0.22, deel, seg=8)
     ball('head', 0.1, y=-0.01, z=1.97, material=skin)
     rod('brim', (0, -0.01, 2.0), (0, -0.01, 2.06), 0.14, material=fur, seg=8)
@@ -334,6 +415,10 @@ def cavalry_mongol():
     for i in range(len(pts) - 1):
         (z0, d0), (z1, d1) = pts[i], pts[i + 1]
         rod(f'bow{i}', (bx, by + d0, z0), (bx, by + d1, z1), 0.02, material=bow_m, seg=4)
+    shift = Matrix.Translation(Vector((0, sy + 0.02, back - 1.33)))
+    for o in bpy.context.scene.objects:
+        if o not in before:
+            o.data.transform(shift)
 
 
 def ship_junk():

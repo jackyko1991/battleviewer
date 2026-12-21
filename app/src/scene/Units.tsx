@@ -43,7 +43,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     // figure sets: each block's figures are drawn by one model (infantry_<set> or cavalry_<set>)
     const kinds: string[] = []
     const kindBlocks: number[][] = []
-    const figKind = new Uint8Array(Math.max(1, total))
+    const kindStride: number[] = [] // instance slots per block: FIG for foot, CAV for horsemen
+    const figKind = new Uint8Array(Math.max(1, total)).fill(NO_FIGS)
     const figSlot = new Int32Array(Math.max(1, total))
     const cav = new Uint8Array(Math.max(1, total))
     const factions = new Map(battle.factions.map((f) => [f.id, f]))
@@ -59,23 +60,25 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         // a mixed army: spread the horsemen evenly through the unit's blocks
         const horse = u.type === 'cavalry' || (u.type === 'infantry' && Math.floor((k + 1) * share) > Math.floor(k * share))
         cav[b] = horse ? 1 : 0
+        if (u.type === 'ship') continue // crews are not drawn: no figure slots
         const name = `${horse ? 'cavalry' : 'infantry'}_${set}`
         let ki = kinds.indexOf(name)
         if (ki < 0) {
           ki = kinds.push(name) - 1
           kindBlocks.push([])
+          kindStride.push(horse ? CAV : FIG)
         }
         figKind[b] = ki
         figSlot[b] = kindBlocks[ki].push(b) - 1
       }
     })
-    return { start, count, total, blockUnit, ship, siege, kinds, kindBlocks, figKind, figSlot, cav }
+    return { start, count, total, blockUnit, ship, siege, kinds, kindBlocks, kindStride, figKind, figSlot, cav }
   }, [all, battle.factions])
 
   // DEM battles at heroic RTS scale (World DETAIL_REAL): blocks, figures, ships and engines readable from camera height
   const K = useMemo(() => {
     const real = detailScale(battle) < 1
-    return real ? { slot: 0.5, fig: 0.24, ship: 0.55, engine: 0.4, v: 0.45, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
+    return real ? { slot: 0.85, fig: 0.41, ship: 0.6, engine: 0.55, v: 0.45, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
   }, [battle])
   const wallTopH = wallHeight(battle)
   const sim = useMemo(() => {
@@ -199,8 +202,10 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         sim.tSink[b] = s?.state === 'destroyed' ? 1 : 0
         stateColor(factionColor.get(u.faction) ?? '#888888', s?.state, col)
         hulls.current.setColorAt(b, col)
-        const body = figMeshes.current[layout.figKind[b] * 2]
-        if (body) for (let f = 0; f < FIG; f++) body.setColorAt(layout.figSlot[b] * FIG + f, col)
+        const fk = layout.figKind[b]
+        const body = fk === NO_FIGS ? null : figMeshes.current[fk * 2]
+        const stride = layout.kindStride[fk]
+        if (body) for (let f = 0; f < stride; f++) body.setColorAt(layout.figSlot[b] * stride + f, col)
         sim.last[b * 5] = NaN // re-lay its figures
       }
     })
@@ -222,17 +227,20 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
 
   /** Write the FIG figure matrices of block b (rotation about y, uniform scale) straight into both meshes. */
   const placeFigures = (b: number, bx: number, bz: number, yaw: number, s: number, sink: number, wallTop: number) => {
-    const body = figMeshes.current[layout.figKind[b] * 2]
-    const kit = figMeshes.current[layout.figKind[b] * 2 + 1]
+    const fk = layout.figKind[b]
+    if (fk === NO_FIGS) return
+    const body = figMeshes.current[fk * 2]
+    const kit = figMeshes.current[fk * 2 + 1]
     if (!body || !kit) return
     const A = body.instanceMatrix.array as Float32Array
     const G = kit.instanceMatrix.array as Float32Array
     const slot = layout.figSlot[b]
+    const stride = layout.kindStride[fk]
     const c = Math.cos(yaw)
     const si = Math.sin(yaw)
-    for (let f = 0; f < FIG; f++) {
+    for (let f = 0; f < stride; f++) {
       const j = (b * FIG + f) * 4
-      const o = (slot * FIG + f) * 16
+      const o = (slot * stride + f) * 16
       const fs = sim.figLocal[j + 3] * s * K.fig
       if (fs < 1e-4) {
         A.fill(0, o, o + 16)
@@ -339,7 +347,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
   const onMoveFig = (kind: number, e: { instanceId?: number; stopPropagation: () => void }) => {
     if (e.instanceId === undefined) return
     e.stopPropagation()
-    setHi(all[layout.blockUnit[layout.kindBlocks[kind][Math.floor(e.instanceId / FIG)]]]?.id ?? null)
+    setHi(all[layout.blockUnit[layout.kindBlocks[kind][Math.floor(e.instanceId / layout.kindStride[kind])]]]?.id ?? null)
   }
   const onOut = () => setHi(null)
 
@@ -351,7 +359,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         <FigureSet
           key={name}
           name={name}
-          count={Math.max(1, layout.kindBlocks[ki].length) * FIG}
+          count={Math.max(1, layout.kindBlocks[ki].length) * layout.kindStride[ki]}
           fallback={soldier}
           body={(el) => void (figMeshes.current[ki * 2] = el)}
           kit={(el) => void (figMeshes.current[ki * 2 + 1] = el)}
@@ -761,6 +769,10 @@ function Banner(props: {
 
 /** Figures per block (the block stands for ~1,000 men; figures are ~20x life size to read at map scale). */
 export const FIG = 45
+/** Horsemen per cavalry block (the first CAV of its FIG figure slots; see layoutFigures 'cav'). */
+const CAV = 24
+/** figKind of a block that draws no figures (ships). */
+const NO_FIGS = 255
 
 /** Local figure layout for a block: ranks for field blocks, a two-deep line for a wall walk, crew for engines. */
 function layoutFigures(out: Float32Array, b: number, kind: 'block' | 'cav' | 'wall' | 'crew' | 'none') {
@@ -777,7 +789,7 @@ function layoutFigures(out: Float32Array, b: number, kind: 'block' | 'cav' | 'wa
       z = (row - 2) * 0.22 + hash(b * 71 + f * 2.3) * 0.05
     } else if (kind === 'cav') {
       // horsemen: 8 files x 3 ranks, a horse length apart; the rest of the block's figures unused
-      if (f >= 24) on = 0
+      if (f >= CAV) on = 0
       const col = f % 8
       const row = Math.floor(f / 8)
       x = (col - 3.5) * 0.21 + hash(b * 131 + f * 1.7) * 0.05
