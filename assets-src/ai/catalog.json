@@ -1,0 +1,62 @@
+{
+  "_doc": "AI-assisted models. One entry per asset; pipeline/ai/generate.py and pipeline/ai/promote.py read it. 'reference' is an optional input image (public domain or our own photo only, never a modern copyrighted illustration); without one, a concept image is generated from 'prompt'. Name assets <category>_<what> (see pipeline/normalize_assets.py CATEGORIES).",
+  "style": "single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+  "assets": [
+    {
+      "name": "tower_gate_song",
+      "title": {
+        "zh": "南宋城門樓",
+        "en": "Southern Song city gate tower"
+      },
+      "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments",
+      "tool": "trellis",
+      "style_reference": "Xi'an city wall gates (photos supplied by the user, used as a style reference only, not as input images)"
+    },
+    {
+      "name": "tower_corner_song",
+      "title": {
+        "zh": "南宋城牆角樓",
+        "en": "Southern Song city-wall corner tower"
+      },
+      "prompt": "Chinese city-wall corner tower: a tall square grey brick bastion with gently sloping battered walls and a crenellated parapet running all round its flat top, a stone-paved terrace on top; in the middle of the terrace a small square two-storey timber pavilion with red columns, grey brick lower walls, a grey tiled lower eave and a cross-ridged gable roof with four small gable ends and ridge ornaments",
+      "style_reference": "Xi'an city wall corner tower (photo supplied by the user, used as a style reference only, not as an input image)",
+      "tool": "trellis"
+    },
+    {
+      "name": "tent_mongol",
+      "title": {
+        "zh": "蒙古氈帳",
+        "en": "Mongol felt tent (ger)"
+      },
+      "prompt": "Mongol felt yurt tent, round white felt walls tied with brown ropes, low domed roof with a smoke ring on top, a small painted wooden door, on a flat round base",
+      "tool": "trellis"
+    },
+    {
+      "name": "trebuchet_huihui",
+      "title": {
+        "zh": "回回砲",
+        "en": "Counterweight trebuchet (huihui pao)"
+      },
+      "prompt": "medieval counterweight trebuchet, heavy timber A-frame, long throwing arm, large wooden box counterweight filled with stones, sling with a round stone, on a wooden base frame",
+      "tool": "trellis"
+    },
+    {
+      "name": "ship_paddle_song",
+      "title": {
+        "zh": "南宋車船",
+        "en": "Southern Song paddle-wheel warship"
+      },
+      "prompt": "Song dynasty paddle-wheel war boat, long flat wooden hull, enclosed side paddle wheels, a covered deck house with tiled roof and wooden battlements, small flags, no sails",
+      "tool": "trellis"
+    },
+    {
+      "name": "house_song_courtyard",
+      "title": {
+        "zh": "南宋合院民居",
+        "en": "Southern Song courtyard house"
+      },
+      "prompt": "small Chinese courtyard house, three single-storey timber halls around a courtyard, white plaster walls, dark wooden frames, grey tiled gable roofs, a wall with a small gate",
+      "tool": "trellis"
+    }
+  ]
+}

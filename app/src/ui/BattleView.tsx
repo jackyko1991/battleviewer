@@ -375,7 +375,10 @@ function LayerPanel({ battle }: { battle: Battle }) {
         <div className="layer-bases" role="radiogroup">
           {bases.map((b) => (
             <button key={b} role="radio" aria-checked={v.baseMap === b} className={`base-${b}${v.baseMap === b ? ' on' : ''}`} onClick={() => v.setBaseMap(b)}>
-              <span className="thumb" />
+              <span
+                className="thumb"
+                style={battle.terrain.dem ? { backgroundImage: `url(${import.meta.env.BASE_URL}terrain/${battle.terrain.dem}-thumb-${b}.jpg)` } : undefined}
+              />
               {t(b)}
             </button>
           ))}

@@ -419,6 +419,62 @@
       "source": "https://s2maps.eu",
       "license": "CC BY 4.0",
       "changes": "Reprojected to the battle map, atmospheric veil lifted, lightly colour-graded (tools/terrain/clean_imagery.py)"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-thumb-painted.jpg",
+      "title": {
+        "zh": "襄樊底圖縮圖（彩繪）",
+        "en": "Xiangyang base-map thumbnail (painted)"
+      },
+      "holder": {
+        "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
+        "en": "EOX IT Services GmbH (Sentinel-2 cloudless 2016, contains modified Copernicus Sentinel data 2016)"
+      },
+      "source": "https://s2maps.eu",
+      "license": "CC BY 4.0",
+      "changes": "Rendered from xiangyang-tint.jpg by tools/terrain/build_layer_thumbs.py"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-thumb-relief.jpg",
+      "title": {
+        "zh": "襄樊底圖縮圖（地勢）",
+        "en": "Xiangyang base-map thumbnail (relief)"
+      },
+      "holder": {
+        "zh": "© DLR e.V. 2010–2014 及 © Airbus Defence and Space GmbH 2014–2018，由歐盟哥白尼計劃（ESA）提供",
+        "en": "© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA"
+      },
+      "source": "https://registry.opendata.aws/copernicus-dem/",
+      "license": "Copernicus DEM GLO-30 licence (free use and redistribution with attribution)",
+      "changes": "Rendered from xiangyang.bin by tools/terrain/build_layer_thumbs.py"
+    },
+    {
+      "file": "app/public/terrain/xiangyang-thumb-satellite.jpg",
+      "title": {
+        "zh": "襄樊底圖縮圖（衛星）",
+        "en": "Xiangyang base-map thumbnail (satellite)"
+      },
+      "holder": {
+        "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
+        "en": "EOX IT Services GmbH (Sentinel-2 cloudless 2016, contains modified Copernicus Sentinel data 2016)"
+      },
+      "source": "https://s2maps.eu",
+      "license": "CC BY 4.0",
+      "changes": "Rendered from xiangyang-sat.jpg by tools/terrain/build_layer_thumbs.py"
+    },
+    {
+      "file": "app/public/assets/models/tower_gate_song.glb",
+      "title": {
+        "zh": "南宋城門樓（AI 輔助模型）",
+        "en": "Southern Song city gate tower (AI-assisted model)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with Microsoft TRELLIS (MIT) from a concept image generated with FLUX.1-schnell (Apache 2.0) from the prompt in assets-src/ai/catalog.json; normalised by pipeline/normalize_assets.py"
     }
   ]
 }

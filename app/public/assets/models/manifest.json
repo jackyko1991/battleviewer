@@ -1,6 +1,6 @@
 {
   "cavalry_mongol": {
-    "bytes_after": 39792,
+    "bytes_after": 39652,
     "category": "cavalry",
     "footprint": [
       0.716,
@@ -10,7 +10,7 @@
     "tris_after": 1382
   },
   "house_song": {
-    "bytes_after": 8964,
+    "bytes_after": 8980,
     "category": "house",
     "footprint": [
       6.224,
@@ -20,7 +20,7 @@
     "tris_after": 164
   },
   "infantry_mongol": {
-    "bytes_after": 19832,
+    "bytes_after": 19816,
     "category": "infantry",
     "footprint": [
       0.799,
@@ -30,7 +30,7 @@
     "tris_after": 404
   },
   "infantry_song": {
-    "bytes_after": 17016,
+    "bytes_after": 16984,
     "category": "infantry",
     "footprint": [
       0.958,
@@ -40,7 +40,7 @@
     "tris_after": 338
   },
   "ship_junk": {
-    "bytes_after": 21056,
+    "bytes_after": 21072,
     "category": "ship",
     "footprint": [
       2.711,
@@ -49,8 +49,18 @@
     "height": 8.0,
     "tris_after": 314
   },
+  "tower_gate_song": {
+    "bytes_after": 1269804,
+    "category": "tower",
+    "footprint": [
+      9.366,
+      6.082
+    ],
+    "height": 10.008,
+    "tris_after": 5820
+  },
   "trebuchet_huihui": {
-    "bytes_after": 23472,
+    "bytes_after": 23484,
     "category": "trebuchet",
     "footprint": [
       2.311,

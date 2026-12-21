@@ -461,7 +461,8 @@ html[lang='en'] .home-card-body h2 { font-size: clamp(1.05rem, 1.25vw, 1.35rem);
 .layer-bases { display: flex; gap: 0.3rem; }
 .layer-bases button { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; font-size: 0.7rem; background: none; border: 1px solid transparent; padding: 0.15rem; cursor: pointer; color: inherit; }
 .layer-bases button.on { border-color: var(--ink); background: rgba(var(--card-rgb), 0.7); }
-.layer-bases .thumb { width: 3.1rem; height: 2.1rem; border: 1px solid rgba(var(--ink-rgb), 0.4); border-radius: 2px; }
+.layer-bases .thumb { width: 3.6rem; height: 3.6rem; border: 1px solid rgba(var(--ink-rgb), 0.4); border-radius: 4px; background-size: cover !important; background-position: center !important; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+.layer-bases button.on .thumb { outline: 2px solid var(--ink); outline-offset: 1px; }
 .base-painted .thumb { background: radial-gradient(circle at 30% 70%, #7d9a3d 0 30%, transparent 31%), linear-gradient(135deg, #a8a150 0%, #6e8c3a 45%, #3e5228 75%, #5d9fb0 76% 84%, #6e8c3a 85%); }
 .base-relief .thumb { background: linear-gradient(135deg, #e9e3d4 0%, #a08560 22%, #5a7a22 48%, #2f5b1d 70%, #1c4f6e 71% 80%, #3d6e25 81%); }
 .base-satellite .thumb { background: linear-gradient(135deg, #8a8f84 0%, #59705a 30%, #6b6e6a 45%, #3f5e52 60%, #4b7a6e 70% 78%, #5c6b4f 80%); }

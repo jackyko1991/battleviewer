@@ -10,14 +10,14 @@ For every assets-src/raw/<name>.glb it:
      models authored facing another way ({"ship_junk": {"rotate_deg": 90}});
   3. scales it to the category's target height (game units, see CATEGORIES);
   4. centres it on X/Z and sets its lowest vertex on the ground (Y = 0);
-  5. decimates it if it is over the category's triangle budget;
+  5. decimates it if it is over the category's triangle budget, and makes every material matte, non-metal;
   6. shrinks embedded textures to the category's maximum size;
   7. exports Draco-compressed .glb to app/public/assets/models/<name>.glb.
 
 It then prints a before/after table and writes app/public/assets/models/manifest.json, which the
 app reads to decide which models exist (anything missing falls back to procedural geometry).
 The category comes from the file name's first word: infantry_*, cavalry_*, tree_*, ship_*,
-tower_*, house_*, trebuchet_* (e.g. tree_pine.glb, house_song.glb, ship_junk.glb).
+tower_*, house_*, trebuchet_*, tent_* (e.g. tree_pine.glb, house_song.glb, ship_junk.glb).
 """
 
 import json
@@ -39,9 +39,10 @@ CATEGORIES = {
     'cavalry': (2.5, 1800, 512),  # horse + rider: decimating the Quaternius horse tears it apart
     'tree': (6.0, 1400, 512),
     'ship': (8.0, 1500, 1024),
-    'tower': (10.0, 1500, 1024),
+    'tower': (10.0, 6000, 1024),  # gate towers: few per city, the roofs need the detail
     'house': (4.5, 1500, 1024),
     'trebuchet': (4.5, 1500, 1024),
+    'tent': (3.0, 1000, 512),
 }
 
 
@@ -123,6 +124,22 @@ def triangulate(objs):
         bm.free()
 
 
+def matte(min_rough=0.85):
+    """Nothing in the battle is polished metal: AI generators (TRELLIS) often export metallic = 1, which
+    renders near-black without a reflection map. Force every material non-metallic and matte."""
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        for n in m.node_tree.nodes:
+            if n.type != 'BSDF_PRINCIPLED':
+                continue
+            for key, value in (('Metallic', 0.0), ('Roughness', None)):
+                inp = n.inputs[key]
+                for link in list(inp.links):
+                    m.node_tree.links.remove(link)
+                inp.default_value = value if value is not None else max(min_rough, inp.default_value)
+
+
 def shrink_textures(max_px):
     for img in bpy.data.images:
         w, h = img.size
@@ -164,6 +181,7 @@ def process(path, overrides):
 
     decimate(objs, budget)
     triangulate(objs)
+    matte()
     shrink_textures(tex)
     tris_after = triangles(objs)
     lo, hi = world_bounds(objs)

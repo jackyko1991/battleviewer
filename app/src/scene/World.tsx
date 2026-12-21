@@ -11,6 +11,7 @@ import { ModelOr, useModelManifest, type Instance } from './InstancedModel'
 import { coverAt, useLandCover, useSatellite, type LandCover } from './landcover'
 import { groundPaint, tacticalLayers } from './tactical'
 import { HouseSet, pickKind, type HouseItem, type HouseKind } from './Houses'
+import { buildCityWall, type WallRun, type WallTower } from './cityWall'
 import { useViewer } from '../state/store'
 
 /* ------------------------------------------------------------------ */
@@ -629,7 +630,12 @@ function useMasonry() {
   return useMemo(() => {
     const brick = new THREE.MeshStandardMaterial({ ...pbr('brick_wall_02'), color: WALL, roughness: 1 })
     const tile = new THREE.MeshStandardMaterial({ ...pbr('ceramic_roof_01', 1.5), color: ROOF, roughness: 1, flatShading: true })
-    return { brick, tile }
+    // city walls: the same brick, darkened towards the foot by the geometry's vertex colours
+    const wall = brick.clone()
+    wall.vertexColors = true
+    // dressed stone: coping, walkway paving
+    const stone = new THREE.MeshStandardMaterial({ color: '#a8a398', roughness: 0.95 })
+    return { brick, tile, wall, stone }
   }, [])
 }
 
@@ -696,6 +702,15 @@ const ringDist = (x: number, z: number, poly: P2[]) => distToPolyline(x, z, [...
  */
 type GateSpec = { at: P2; barbican: boolean }
 
+/** Gatehouse model from the asset pipeline, and the width it is fitted to (gate-local units, across the wall). */
+/** Which local z side (of a run or tower turned by the edge's rot) faces out of the city. */
+function outSide(e: { ux: number; uz: number; nx: number; nz: number }): 1 | -1 {
+  return e.nx * -e.uz + e.nz * e.ux >= 0 ? 1 : -1
+}
+
+const GATE_MODEL = 'tower_gate_song'
+const GATE_WIDTH = 3.0
+
 function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number; d: number; seed: number; outline?: P2[]; gateSpec?: GateSpec[]; walls?: P2[][]; e?: number }) {
   const t = 0.8 * e // wall thickness
   const h = CITY_WALL_H * e
@@ -761,7 +776,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       }),
     )
     // wall towers (馬面) every ~5 units (true scale: ~90 m), clear of the corners and gates
-    const bastions: { x: number; z: number; rot: number }[] = []
+    const bastions: { x: number; z: number; rot: number; out: 1 | -1 }[] = []
     const spacing = real ? 0.9 : 5
     for (const e of edges) {
       const n = Math.floor(e.len / spacing)
@@ -770,7 +785,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
         const x = e.a[0] + (e.b[0] - e.a[0]) * f
         const z = e.a[1] + (e.b[1] - e.a[1]) * f
         if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < (real ? 0.5 : 3))) continue
-        bastions.push({ x: x + e.nx * 0.55 * ek, z: z + e.nz * 0.55 * ek, rot: e.rot })
+        bastions.push({ x: x + e.nx * 0.55 * ek, z: z + e.nz * 0.55 * ek, rot: e.rot, out: outSide(e) })
       }
     }
     // street plan (as a Song prefectural city): the city's own axis is its longest wall; a main
@@ -938,6 +953,14 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
   }, [w, d, seed, outline, gateSpec, walls, ek, real])
   const { edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks } = plan
   const gateScale = real ? e : Math.min(1, Math.min(w, d) / 15) // small towns get smaller gatehouses
+  // the gatehouse model (AI-assisted, pipeline/ai) when the pipeline has it, else the procedural one
+  const manifest = useModelManifest()
+  const gateModel = !!manifest?.[GATE_MODEL]
+  const gateInstances = useCallback(
+    (info: { footprint: [number, number] }) =>
+      gates.map((g) => ({ x: g.x, y: 0, z: g.z, rot: g.rot, scale: (gateScale * GATE_WIDTH) / info.footprint[0] })),
+    [gates, gateScale],
+  )
 
   const earth = useMemo(() => {
     // pale streets between darker blocks, as on a 信長 castle-town map
@@ -952,11 +975,10 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     (): HouseItem[] => houses.map((hs) => ({ x: hs.x, y: 0, z: hs.z, rot: hs.rot, scale: hs.sx * e * 1.1, kind: hs.kind ?? 0 })),
     [houses, e],
   )
-  const crenel = useMemo(() => crenellations([...edges, ...extra], h, e), [edges, extra, h, e])
   // the curtain wall in runs, open where a gatehouse stands; each run on a footing sunk into the ground
   // (so a wall on a slope or a bank never shows daylight under it)
   const runs = useMemo(() => {
-    const out: { mx: number; mz: number; len: number; rot: number }[] = []
+    const out: WallRun[] = []
     const gap = 1.4 * gateScale
     for (const ed of [...edges, ...extra]) {
       const cuts = gates
@@ -968,17 +990,24 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
         const t1 = c === null ? ed.len + t / 2 : c - gap
         if (t1 - t0 > 0.02) {
           const m = (t0 + t1) / 2
-          out.push({ mx: ed.a[0] + ed.ux * m, mz: ed.a[1] + ed.uz * m, len: t1 - t0, rot: ed.rot })
+          out.push({ mx: ed.a[0] + ed.ux * m, mz: ed.a[1] + ed.uz * m, len: t1 - t0, rot: ed.rot, out: outSide(ed) })
         }
         if (c !== null) t0 = c + gap
       }
     }
     return out
   }, [edges, extra, gates, gateScale, t])
-  const wallGeos = useMemo(() => runs.map((r) => worldBox(r.len, h, t, BRICK_TILE * ek)), [runs, h, t, ek])
-  const footGeos = useMemo(() => runs.map((r) => worldBox(r.len + 0.1 * ek, 0.9 * ek, t * 1.4, BRICK_TILE * ek)), [runs, t, ek])
-  const towerGeo = useMemo(() => worldBox(1.7, 2.3, 1.7, BRICK_TILE), [])
-  const bastionGeo = useMemo(() => worldBox(1.0 * e, h + 0.15 * e, 1.1 * e, BRICK_TILE * e), [h, e])
+  // the wall circuit's masonry (cityWall.ts): battered curtain walls, wall towers (馬面) and the
+  // platforms of the corner towers (角樓) and wall-end towers, as one brick and one stone mesh
+  const towerTop = h + 0.12 * ek
+  const wallMasonry = useMemo(() => {
+    const towers: WallTower[] = [
+      ...bastions.map((b): WallTower => ({ x: b.x, z: b.z, rot: b.rot, w: 1.0 * ek, d: 1.1 * ek, top: h, out: b.out, sides: 'front', wallFace: t / 2 - 0.55 * ek })),
+      ...edges.map((ed): WallTower => ({ x: ed.a[0], z: ed.a[1], rot: ed.rot, w: 1.7 * ek, d: 1.7 * ek, top: towerTop, out: 1, sides: 'all' })),
+      ...walls.flatMap((line) => line.map((p): WallTower => ({ x: p[0], z: p[1], rot: 0, w: 1.36 * ek, d: 1.36 * ek, top: towerTop, out: 1, sides: 'all' }))),
+    ]
+    return buildCityWall(runs, towers, h, t, ek, BRICK_TILE * ek)
+  }, [runs, bastions, edges, walls, h, t, ek, towerTop])
   // gatehouse: two piers and a lintel over the passage; the barbican's front wall has its own gate
   const gateGeos = useMemo(() => ({ pier: worldBox(1.0, 2.1, 1.5, BRICK_TILE), lintel: worldBox(0.82, 0.7, 1.5, BRICK_TILE), foot: worldBox(3.0, 3, 1.9, BRICK_TILE) }), [])
   const barbicanGeos = useMemo(
@@ -986,8 +1015,8 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     [],
   )
   useEffect(
-    () => () => [...wallGeos, ...footGeos, towerGeo, bastionGeo, ...Object.values(gateGeos), ...barbicanGeos, ground].forEach((g) => g.dispose()),
-    [wallGeos, footGeos, towerGeo, bastionGeo, gateGeos, barbicanGeos, ground],
+    () => () => [wallMasonry.brick, wallMasonry.stone, ...Object.values(gateGeos), ...barbicanGeos, ground].forEach((g) => g.dispose()),
+    [wallMasonry, gateGeos, barbicanGeos, ground],
   )
 
   return (
@@ -998,40 +1027,32 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
           <planeGeometry args={[r.len + (r.wide ? 0 : 0.5 * e), (r.wide ? 1.5 : 0.75) * e]} />
         </mesh>
       ))}
-      {runs.map((r, i) => (
-        <group key={i} position={[r.mx, 0, r.mz]} rotation-y={r.rot}>
-          <mesh position-y={h / 2} geometry={wallGeos[i]} material={mat.brick} castShadow receiveShadow />
-          <mesh position-y={-0.4 * ek} geometry={footGeos[i]} material={mat.brick} receiveShadow />
+      <mesh geometry={wallMasonry.brick} material={mat.wall} castShadow receiveShadow />
+      <mesh geometry={wallMasonry.stone} material={mat.stone} castShadow receiveShadow />
+      {/* pavilions on the corner platforms (角樓) and on the towers where the extra walls end or turn */}
+      {edges.map((e, i) => (
+        <group key={i} position={[e.a[0], 0, e.a[1]]} rotation-y={e.rot} scale={ek}>
+          <Pavilion y={towerTop / ek} size={1.3} tile={mat.tile} />
         </group>
       ))}
-      {/* towers where the extra walls end or turn */}
       {walls.flatMap((line, li) =>
         line.map((p, i) => (
           <group key={`${li}-${i}`} position={[p[0], 0, p[1]]} scale={ek * 0.8}>
-            <mesh position-y={1.15} geometry={towerGeo} material={mat.brick} castShadow receiveShadow />
-            <Pavilion y={2.3} size={1.45} tile={mat.tile} />
+            <Pavilion y={towerTop / (ek * 0.8)} size={1.3} tile={mat.tile} />
           </group>
         )),
       )}
-      <mesh geometry={crenel} material={mat.brick} castShadow />
-      {bastions.map((b, i) => (
-        <mesh key={i} position={[b.x, (h + 0.15 * e) / 2, b.z]} rotation-y={b.rot} geometry={bastionGeo} material={mat.brick} castShadow receiveShadow />
-      ))}
-      {/* corner towers (角樓) */}
-      {edges.map((e, i) => (
-        <group key={i} position={[e.a[0], 0, e.a[1]]} rotation-y={e.rot} scale={ek}>
-          <mesh position-y={1.15} geometry={towerGeo} material={mat.brick} castShadow receiveShadow />
-          <Pavilion y={2.3} size={1.45} tile={mat.tile} />
-        </group>
-      ))}
       {/* gatehouses (城樓) with barbicans (甕城) outside */}
+      {gateModel && <ModelOr name={GATE_MODEL} instances={gateInstances} fallback={null} castShadow receiveShadow />}
       {gates.map((g, i) => (
         <group key={i} position={[g.x, 0, g.z]} rotation-y={g.rot} scale={gateScale}>
+          <mesh position-y={-1.4} geometry={gateGeos.foot} material={mat.brick} receiveShadow />
+          {!gateModel && (
+            <>
           {[-1, 1].map((sd) => (
             <mesh key={sd} position={[sd * 0.9, 1.05, 0]} geometry={gateGeos.pier} material={mat.brick} castShadow receiveShadow />
           ))}
           <mesh position-y={1.75} geometry={gateGeos.lintel} material={mat.brick} castShadow receiveShadow />
-          <mesh position-y={-1.4} geometry={gateGeos.foot} material={mat.brick} receiveShadow />
           {/* the dark of the gate passage, and its doors standing open */}
           <mesh position-y={0.7}>
             <boxGeometry args={[0.8, 1.4, 1.2]} />
@@ -1044,6 +1065,8 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
             </mesh>
           ))}
           <Pavilion y={2.1} size={2.3} tiers={2} tile={mat.tile} />
+            </>
+          )}
           {g.barbican && (
             <>
               {[-1, 1].map((sd) => (
@@ -1272,25 +1295,6 @@ function Landing({ end, d, k, deckW }: { end: number; d: number; k: number; deck
   )
 }
 
-
-/** Merlons along the top of the wall circuit, merged into one geometry. */
-function crenellations(edges: { a: P2; ux: number; uz: number; nx: number; nz: number; len: number; rot: number }[], h: number, e = 1) {
-  const parts: THREE.BufferGeometry[] = []
-  const ek = e
-  const step = 0.9 * e
-  const q = new THREE.Quaternion()
-  const m = new THREE.Matrix4()
-  for (const e of edges) {
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), e.rot)
-    for (let s = 0; s <= e.len; s += step) {
-      const x = e.a[0] + e.ux * s + e.nx * 0.25 * ek
-      const z = e.a[1] + e.uz * s + e.nz * 0.25 * ek
-      m.compose(new THREE.Vector3(x, h + 0.16 * ek, z), q, new THREE.Vector3(ek, ek, ek))
-      parts.push(worldBox(0.42, 0.32, 0.3, BRICK_TILE).applyMatrix4(m))
-    }
-  }
-  return mergeBoxes(parts)
-}
 
 function mergeBoxes(parts: THREE.BufferGeometry[]) {
   const pos: number[] = []
