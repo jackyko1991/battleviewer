@@ -11,6 +11,7 @@ import { Supply } from '../scene/Supply'
 import { Units } from '../scene/Units'
 import { Arrows } from '../scene/Arrows'
 import { Counters } from '../scene/Counters'
+import { Countryside } from '../scene/Vegetation'
 import { useTacticalOverlay } from '../scene/tactical'
 import { Forest, Structures, SUN_POSITION, Terrain } from '../scene/World'
 import { PostFX } from '../scene/PostFX'
@@ -56,7 +57,7 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
     return makeHeightFn(battle, dem.dem, dem.water)
   }, [battle, dem])
   // the operations map (zones, fronts) is painted into the ground and water textures
-  useTacticalOverlay(battle, phase, showTactical)
+  useTacticalOverlay(battle, phase, showTactical, useViewer((st) => st.lang))
   const war = warOfBattle(battle.id)
   const theme = war?.theme ?? 'ink-wash'
   const paper = themes[theme].paper
@@ -146,6 +147,7 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
           <>
             <Terrain battle={battle} height={height} />
             <Forest battle={battle} height={height} />
+            <Countryside battle={battle} height={height} />
             <Structures battle={battle} height={height} phase={phase} />
             {showUnits && <Units battle={battle} height={height} phase={phase} />}
             {showTactical && <Arrows battle={battle} height={height} phase={phase} />}

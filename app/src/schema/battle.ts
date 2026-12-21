@@ -58,8 +58,12 @@ const SupplyState = z.object({ route: z.string(), status: z.enum(['open', 'conte
 /*
  * Tactical overlay (Hearts-of-Iron-style operations map), per phase, in map units like everything else.
  * Arrows: an operation's axis, drawn as a wide chevron arrow draped on the ground, tail to head.
+ *   Styles: chevron (a main thrust; its label is written along the arrow), sweep (a thin ribbon fading in
+ *   from the tail: a march, a night run, a flank), target (a curved axis ending on a round objective marker).
  * Fronts: a faction's line, drawn with teeth facing the enemy (towards `toward`; by default the centre
  *   of a closed ring, else the right-hand side of the line as drawn: going east, the teeth face south).
+ *   Styles: comb (a band with square teeth, the army's name along it), teeth (triangles), dotted
+ *   (a line of posts: forward positions, a front still forming), line (a plain band).
  * Zones: ground a faction holds, tinted in its colour (later zones paint over earlier ones).
  */
 export const Arrow = z.object({
@@ -67,6 +71,7 @@ export const Arrow = z.object({
   kind: z.enum(['attack', 'relief', 'retreat', 'bombard']).default('attack'),
   path: z.array(Vec2).min(2),
   label: L10n.optional(),
+  style: z.enum(['chevron', 'sweep', 'target']).default('chevron'),
   /** The operation failed: the arrow stops short with a ✕ at its head. */
   fails: z.boolean().default(false),
 })
@@ -76,6 +81,8 @@ export const Front = z.object({
   path: z.array(Vec2).min(2),
   closed: z.boolean().default(false),
   toward: Vec2.optional(),
+  style: z.enum(['comb', 'teeth', 'dotted', 'line']).default('teeth'),
+  label: L10n.optional(),
 })
 export type Front = z.infer<typeof Front>
 export const Zone = z.object({ faction: z.string(), polygon: z.array(Vec2).min(3) })
@@ -108,6 +115,8 @@ const SupplyRoute = z.object({
   name: L10n,
   path: z.array(Vec2).min(2),
   throughput: z.number().min(0).max(1),
+  /** the place the route comes from, marked on the map at its root (often just off the map edge) */
+  from: L10n.optional(),
 })
 
 const Structure = z.object({
@@ -173,8 +182,10 @@ export const Battle = z.object({
     /** Main river centreline and its low-water channel width (map units). */
     river: z.array(Vec2).min(2),
     riverWidth: z.number().positive(),
+    /** The main river's name, written on the water. */
+    riverName: L10n.optional(),
     /** Side rivers carved into the ground like the main one. */
-    tributaries: z.array(z.object({ path: z.array(Vec2).min(2), width: z.number().positive() })).default([]),
+    tributaries: z.array(z.object({ path: z.array(Vec2).min(2), width: z.number().positive(), name: L10n.optional() })).default([]),
     /**
      * Real relief: a heightmap built by `pixi run dem` (app/public/terrain/<dem>.bin/.json), at true
      * scale. `demWaterM` is the elevation (m) taken as the water surface (waterLevel).

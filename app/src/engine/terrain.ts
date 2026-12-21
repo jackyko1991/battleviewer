@@ -131,6 +131,22 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
   }
 
   const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.08 : 0), baseHeight(p.pos[0], p.pos[1])))
+  // walled towns keep a strip of firm bank (quay, landing, riverside street) round the wall: the river
+  // and the moat are carved only beyond it, so the wall never stands straight up out of the water
+  const berm = real ? 0.55 : 2
+  const bermRamp = real ? 0.25 : 1
+  const rings = pads
+    .map((p, i) => ({ i, ring: p.kind === 'city' && p.outline ? (p.outline as Vec2[]).map(([x, z]) => [p.pos[0] + x, p.pos[1] + z] as Vec2) : null }))
+    .filter((r): r is { i: number; ring: Vec2[] } => !!r.ring)
+  const inRing = (x: number, z: number, poly: Vec2[]) => {
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i]
+      const [xj, zj] = poly[j]
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
+    }
+    return c
+  }
   let distAt: ((ci: number, x: number, z: number) => number) | null = null
   // distance from a channel's middle: for the traced river, SHELF minus the signed shore distance
   const dist = (ci: number, x: number, z: number) => {
@@ -161,6 +177,12 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
       let inChannel = false
       for (let ci = 0; ci < channels.length; ci++) if (dist(ci, x, z) < channels[ci].half + 0.2) inChannel = true
       if (!inChannel && h < waterLevel + 0.05) h = waterLevel + 0.05 + Math.max(0, h - waterLevel) * 0.3
+    }
+    for (const { i, ring } of rings) {
+      const d = inRing(x, z, ring) ? 0 : distToPolyline(x, z, [...ring, ring[0]])
+      if (d >= berm + bermRamp) continue
+      const lvl = padLevel[i]
+      h = Math.max(h, d <= berm ? lvl : lerp(lvl, Math.min(h, lvl), smoothstep(berm, berm + bermRamp, d)))
     }
     return h
   }

@@ -24,35 +24,82 @@ export function drawBanner(spec: BannerSpec, w = 128, h = 160, flip = false): HT
   const fg = spec.fg ?? '#f6efe0'
 
   if (spec.kind === 'tug') {
-    // horse-tail standard: gold trident tip, a ring, nine outlined tails hanging from it
+    // horse-tail standard (tug): a gold trident tip, a gilt disc, and a long bell-shaped mass of
+    // horse hair hanging from it, combed into strands and shaded from the crown down
     g.clearRect(0, 0, w, h)
     const cx = w / 2
-    g.fillStyle = '#5b4632'
-    g.fillRect(cx - w * 0.025, h * 0.1, w * 0.05, h * 0.9)
-    g.fillStyle = '#c9a54a'
+    const s = Math.max(1, w / 64)
+    // pole
+    g.fillStyle = '#4a3624'
+    g.fillRect(cx - w * 0.03, h * 0.12, w * 0.06, h * 0.88)
+    // trident (三叉): a centre blade and two curved side prongs
+    g.fillStyle = '#e2bc58'
+    g.strokeStyle = '#6b4c17'
+    g.lineWidth = s
     g.beginPath()
     g.moveTo(cx, 0)
-    g.lineTo(cx - w * 0.09, h * 0.16)
-    g.lineTo(cx + w * 0.09, h * 0.16)
+    g.lineTo(cx + w * 0.05, h * 0.09)
+    g.lineTo(cx + w * 0.03, h * 0.14)
+    g.lineTo(cx - w * 0.03, h * 0.14)
+    g.lineTo(cx - w * 0.05, h * 0.09)
+    g.closePath()
     g.fill()
-    g.fillRect(cx - w * 0.16, h * 0.16, w * 0.32, h * 0.035)
-    g.lineWidth = Math.max(1.5, w / 60)
-    g.strokeStyle = 'rgba(60,45,30,0.55)'
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8 - 0.5
-      const x0 = cx + t * w * 0.3
-      const x1 = cx + t * w * 0.78
-      const y0 = h * 0.2
-      const y1 = h * (0.86 - Math.abs(t) * 0.18)
+    g.stroke()
+    for (const d of [-1, 1]) {
       g.beginPath()
-      g.moveTo(x0 - w * 0.03, y0)
-      g.quadraticCurveTo(x1 - w * 0.07, (y0 + y1) / 2, x1, y1)
-      g.quadraticCurveTo(x1 + w * 0.05, (y0 + y1) / 2, x0 + w * 0.03, y0)
+      g.moveTo(cx + d * w * 0.03, h * 0.14)
+      g.quadraticCurveTo(cx + d * w * 0.2, h * 0.13, cx + d * w * 0.17, h * 0.03)
+      g.quadraticCurveTo(cx + d * w * 0.13, h * 0.1, cx + d * w * 0.02, h * 0.1)
       g.closePath()
-      g.fillStyle = spec.color
       g.fill()
       g.stroke()
     }
+    // gilt disc the hair hangs from
+    g.beginPath()
+    g.ellipse(cx, h * 0.17, w * 0.17, h * 0.035, 0, 0, Math.PI * 2)
+    g.fill()
+    g.stroke()
+    // the hair: a bell, wide at the shoulder, tapering to a ragged hem
+    const top = h * 0.19
+    const bot = h * 0.92
+    const bell = (t: number) => w * (0.14 + 0.24 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) - 0.06 * t)
+    g.beginPath()
+    g.moveTo(cx - bell(0), top)
+    for (let i = 1; i <= 20; i++) {
+      const t = i / 20
+      g.lineTo(cx - bell(t), top + (bot - top) * t)
+    }
+    for (let i = 0; i <= 12; i++) {
+      const x = cx - bell(1) + (2 * bell(1) * i) / 12
+      g.lineTo(x, bot - (i % 2 ? h * 0.05 : 0))
+    }
+    for (let i = 20; i >= 0; i--) {
+      const t = i / 20
+      g.lineTo(cx + bell(t), top + (bot - top) * t)
+    }
+    g.closePath()
+    const hair = g.createLinearGradient(0, top, 0, bot)
+    hair.addColorStop(0, '#8d8478')
+    hair.addColorStop(0.25, spec.color)
+    hair.addColorStop(1, '#d9d2c4')
+    g.fillStyle = hair
+    g.fill()
+    g.lineWidth = 1.4 * s
+    g.strokeStyle = '#2c2318'
+    g.stroke()
+    // combed strands
+    g.save()
+    g.clip()
+    g.lineWidth = 0.9 * s
+    for (let i = -7; i <= 7; i++) {
+      const u = i / 7
+      g.strokeStyle = i % 2 ? 'rgba(70,58,44,0.5)' : 'rgba(255,255,255,0.55)'
+      g.beginPath()
+      g.moveTo(cx + u * w * 0.12, top)
+      g.bezierCurveTo(cx + u * w * 0.36, top + (bot - top) * 0.35, cx + u * w * 0.3, top + (bot - top) * 0.7, cx + u * w * 0.34, bot)
+      g.stroke()
+    }
+    g.restore()
     return c
   }
 

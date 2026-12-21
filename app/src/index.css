@@ -471,22 +471,29 @@ html[lang='en'] .home-card-body h2 { font-size: clamp(1.05rem, 1.25vw, 1.35rem);
 .legend i.front { height: 4px; width: 1.2rem; border-radius: 0; background: #2e6db4; box-shadow: 0 3px 0 -1px #1d3f66; }
 .legend i.op { width: 1.2rem; height: 0.7rem; border-radius: 0; background: #c0392b; clip-path: polygon(0 30%, 62% 30%, 62% 0, 100% 50%, 62% 100%, 62% 70%, 0 70%); }
 
-/* castle banner: a paper slip, crest on top, the name top to bottom, the garrison on a coloured plate */
-.castle-tag { display: flex; flex-direction: column; align-items: center; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); transform: translateY(-50%); }
-.castle-tag .crest { width: 1.45rem; height: 1.45rem; border-radius: 50%; display: grid; place-items: center; background: var(--fc); color: #fff; font-family: var(--serif); font-weight: 700; font-size: 0.8rem; border: 2px solid #f6eedb; box-shadow: 0 0 0 1px rgba(30, 20, 10, 0.6); z-index: 1; }
-.castle-tag .cname { margin-top: -0.35rem; padding: 0.55rem 0.22rem 0.35rem; background: linear-gradient(#fbf5e6, #ece0c4); border: 1px solid rgba(40, 28, 14, 0.55); border-top: 3px solid var(--fc); font-family: var(--serif); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.12em; color: #2a1d10; white-space: nowrap; }
-.castle-tag.zh .cname { writing-mode: vertical-rl; text-orientation: upright; }
-.castle-tag.en .cname { padding: 0.5rem 0.45rem 0.2rem; letter-spacing: 0.02em; font-size: 0.8rem; }
-.castle-tag.fort .cname { font-size: 0.8rem; }
-.castle-tag .cstr { margin-top: 0.15rem; padding: 0 0.4rem; background: var(--fc); color: #fff; font-size: 0.72rem; font-weight: 700; border: 1px solid rgba(20, 12, 6, 0.6); border-radius: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.castle-tag .cstr::before { content: '⚑ '; opacity: 0.85; }
-.castle-tag .cstr.fell { background: #3b3430; }
-.castle-tag .cstr.fell::before { content: ''; }
+/* castle banner (after 信長之野望's castle pins, in our ink-and-paper palette): a crest medallion on top,
+   the name on a horizontal plaque in the holder's colour with a gilt frame and a soft glow,
+   the garrison on a dark plate, and a stem down to the town */
+.castle-tag { --gilt: #d9b56a; position: relative; display: flex; flex-direction: column; align-items: center; pointer-events: none; transform: translateY(-50%); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4)); }
+.castle-tag .crest { position: relative; z-index: 2; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fff6dc, var(--gilt) 55%, #8a6a2c); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--fc) 55%, transparent); }
+.castle-tag .crest span { width: 1.45rem; height: 1.45rem; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--fc) 70%, #fff), var(--fc) 70%); color: #fffaf0; font-family: var(--serif); font-weight: 700; font-size: 0.85rem; border: 1px solid rgba(40, 26, 8, 0.6); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45); }
+.castle-tag .cname { position: relative; z-index: 1; margin-top: -0.45rem; padding: 0.5rem 0.9rem 0.25rem; white-space: nowrap; font-family: var(--serif); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.18em; color: #1d140a; text-shadow: 0 1px 0 rgba(255, 250, 235, 0.7);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fc) 18%, #fbf5e4) 0%, color-mix(in srgb, var(--fc) 38%, #efe3c6) 100%);
+  border: 1px solid var(--gilt); outline: 1px solid rgba(60, 40, 12, 0.55); outline-offset: 1px; border-radius: 2px;
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--fc) 45%, transparent), inset 0 0 6px rgba(255, 255, 255, 0.5); }
+.castle-tag.en .cname { letter-spacing: 0.04em; font-size: 0.85rem; }
+.castle-tag.fort .cname { font-size: 0.8rem; padding: 0.45rem 0.6rem 0.2rem; }
+.castle-tag.fort .crest { width: 1.6rem; height: 1.6rem; }
+.castle-tag.fort .crest span { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
+.castle-tag .cstr { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.2rem; padding: 0.05rem 0.45rem 0.05rem 0.3rem; background: rgba(24, 19, 13, 0.78); color: #f6eedb; font-size: 0.78rem; font-weight: 700; border: 1px solid rgba(217, 181, 106, 0.55); border-radius: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.castle-tag .cstr svg { width: 0.85rem; height: 0.85rem; color: var(--gilt); }
+.castle-tag .cstr.fell { background: rgba(60, 20, 16, 0.85); }
+.castle-tag .cstem { position: absolute; top: 100%; left: calc(50% - 1px); width: 2px; height: calc(0.9rem + var(--lift, 0px)); background: linear-gradient(var(--gilt), transparent); }
 
 /* unit counter: NATO-style symbol on the faction colour, strength, commander */
 .counter { display: flex; flex-direction: column; align-items: center; gap: 0.08rem; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; transition: transform 0.15s; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)); }
 .counter .c-body { display: flex; align-items: center; gap: 0.25rem; background: var(--fc); border: 1.5px solid #15110c; border-radius: 2px; padding: 0.12rem 0.3rem 0.12rem 0.15rem; color: #15110c; }
-.counter .nato { width: 1.55rem; height: 1.05rem; color: #15110c; }
+.counter .glyph { width: 1.6rem; height: 1.3rem; padding: 0.05rem 0.1rem; color: #1d140b; background: var(--glyph-bg, #f4ecd8); border: 1px solid rgba(29, 20, 11, 0.7); border-radius: 2px; box-sizing: border-box; display: block; }
 .counter b { color: #fff; font-size: 0.74rem; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
 .counter .c-state { font-style: normal; color: #fff; font-size: 0.72rem; }
 .counter.fighting .c-state { animation: c-pulse 1s ease-in-out infinite; }
@@ -501,3 +508,33 @@ html[lang='en'] .home-card-body h2 { font-size: clamp(1.05rem, 1.25vw, 1.35rem);
 .op-label { font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 0.78rem; color: #fff; white-space: nowrap; pointer-events: none; padding: 0 0.3rem 0.05rem; border-bottom: 2px solid var(--fc); text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 0 #000; }
 .op-label.failed { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.7); }
 .op-fail { font-size: 1.6rem; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #8b1e1e; pointer-events: none; }
+
+/* labels floating over the 3D map are part of the picture: dragging the map must not select them */
+.castle-tag, .counter, .op-label, .op-fail, .supply-label, .map-label, .unit-label, .scene-compass, .legend, .layers { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* the side's real banner on each counter (Song 宋 flag, Mongol tug) and in the castle crest */
+.counter .c-flag { display: grid; place-items: center; width: 1.2rem; height: 1.4rem; background: rgba(20, 15, 8, 0.55); border-radius: 1px; overflow: hidden; }
+.counter .c-flag img { height: 1.2rem; width: auto; display: block; }
+.counter .c-flag.tug img { height: 1.4rem; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+.castle-tag .crest span img { width: 1.05rem; height: 1.25rem; object-fit: contain; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
+/* decluttered markers: eased into place; a lifted counter keeps a leader line down to its position */
+.declutter { transition: translate 0.25s ease-out; }
+.counter { position: relative; }
+.counter::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--lift, 0px); background: rgba(20, 15, 8, 0.6); }
+
+/* route roots: the town a supply line comes from */
+.place-pin { display: flex; align-items: center; gap: 0.25rem; pointer-events: none; user-select: none; -webkit-user-select: none; font-family: var(--serif); font-size: 0.8rem; font-weight: 700; color: #fff8e6; white-space: nowrap; }
+.place-pin span { background: rgba(40, 30, 18, 0.78); border: 1px solid var(--fc, #c9a24a); border-radius: 2px; padding: 0.05rem 0.4rem; text-shadow: 0 1px 1px #000; letter-spacing: 0.08em; }
+.place-pin i { font-style: normal; font-size: 0.7rem; color: var(--fc, #c9a24a); text-shadow: 0 0 3px #000; }
+/* gate points */
+.gate-pin { position: relative; display: block; width: 9px; height: 9px; transform: rotate(45deg); background: #e9d9a6; border: 1.5px solid #3b2a16; box-shadow: 0 0 0 1px rgba(255,240,200,.5), 0 1px 3px rgba(0,0,0,.6); cursor: help; user-select: none; -webkit-user-select: none; }
+.gate-pin:hover, .gate-pin:focus { background: #ffd66b; outline: none; }
+.gate-tip { position: absolute; left: 50%; bottom: 150%; transform: rotate(-45deg) translate(-50%, 0); transform-origin: 0 100%; display: none; white-space: nowrap; font-family: var(--serif); font-size: 0.75rem; color: #fff8e6; background: rgba(40, 30, 18, 0.88); border: 1px solid #c9a24a; padding: 0.1rem 0.4rem; border-radius: 2px; pointer-events: none; }
+.gate-pin:hover .gate-tip, .gate-pin:focus .gate-tip { display: block; }
+
+/* river names on the water */
+.river-name { display: block; pointer-events: none; user-select: none; -webkit-user-select: none; white-space: nowrap; font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.35em; color: #e8f6ff; text-shadow: 0 0 3px #1c4f6e, 0 0 6px #1c4f6e, 0 1px 1px #0d2c40; opacity: 0.92; }
+.river-name.main { font-size: 1.15rem; letter-spacing: 0.6em; }
+
+/* front names, lettered along the line */
+.front-label { display: block; white-space: nowrap; pointer-events: none; user-select: none; -webkit-user-select: none; font-family: var(--serif); font-weight: 700; font-size: 0.82rem; letter-spacing: 0.3em; color: #fffaf0; text-shadow: 0 0 2px #0e0a06, 0 0 4px #0e0a06, 0 1px 2px #0e0a06; }
+.front-label.comb { color: #1a120a; text-shadow: 0 0 2px #fff6dc, 0 0 5px #fff6dc; }

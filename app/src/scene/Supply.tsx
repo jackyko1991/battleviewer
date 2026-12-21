@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { HeightFn } from '../engine/terrain'
+import { roadPath } from '../engine/roads'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 
@@ -30,6 +31,8 @@ export function Supply({ battle, height, phase }: { battle: Battle; height: Heig
             color={STATUS_COLOR[st] ?? openGlow(factionColor.get(r.faction))}
             height={height}
             waterLevel={battle.terrain.waterLevel}
+            // overland routes follow the road over the ground (true-scale battles)
+            path={battle.terrain.dem && r.kind !== 'river' ? roadPath(battle, height, r.path) : r.path}
           />
         )
       })}
@@ -43,17 +46,18 @@ function Route(props: {
   color: string
   height: HeightFn
   waterLevel: number
+  path: Battle['supplyRoutes'][number]['path']
 }) {
-  const { route, status, color, height, waterLevel } = props
+  const { route, status, color, height, waterLevel, path } = props
   const { l, t } = useT()
   const curve = useMemo(() => {
-    const pts = route.path.map(([x, z]) => new THREE.Vector3(x, 0, z))
+    const pts = path.map(([x, z]) => new THREE.Vector3(x, 0, z))
     const c = new THREE.CatmullRomCurve3(pts)
     return c
-  }, [route])
+  }, [path])
   const points = useMemo(
     () =>
-      curve.getSpacedPoints(120).map((p) => new THREE.Vector3(p.x, Math.max(height(p.x, p.z), waterLevel) + 0.6, p.z)),
+      curve.getSpacedPoints(Math.max(120, path.length * 2)).map((p) => new THREE.Vector3(p.x, Math.max(height(p.x, p.z), waterLevel) + 0.6, p.z)),
     [curve, height, waterLevel],
   )
   const cargoCount = status === 'cut' ? 0 : Math.max(2, Math.round(route.throughput * (status === 'open' ? 10 : 4)))
@@ -96,6 +100,20 @@ function Route(props: {
           <meshStandardMaterial color={route.kind === 'river' ? '#6b4a2b' : '#8a6d3b'} />
         </instancedMesh>
       )}
+      {route.from && (() => {
+        // the place the route comes from, at its root; the arrow points on along the road, off the map
+        const [ax, az] = path[0]
+        const [bx, bz] = path[Math.min(3, path.length - 1)]
+        const ang = (Math.atan2(ax - bx, -(az - bz)) * 180) / Math.PI
+        return (
+          <Html position={[ax, Math.max(height(ax, az), waterLevel) + 1, az]} center zIndexRange={[15, 0]}>
+            <div className="place-pin" style={{ '--fc': color } as React.CSSProperties}>
+              <i style={{ transform: `rotate(${ang}deg)` }}>▲</i>
+              <span>{l(route.from)}</span>
+            </div>
+          </Html>
+        )
+      })()}
       <Html position={[mid.x, mid.y + 1.2, mid.z]} center zIndexRange={[15, 0]}>
         <div className={`supply-label ${status}`}>
           {status === 'cut' && <b>✕ </b>}

@@ -681,8 +681,12 @@
       "faction": "song",
       "kind": "river",
       "name": {
-        "zh": "漢水下游補給線（自郢州）",
-        "en": "Lower Han supply line (from Yingzhou)"
+        "zh": "漢水下游補給線",
+        "en": "Lower Han supply line"
+      },
+      "from": {
+        "zh": "郢州",
+        "en": "Yingzhou"
       },
       "path": [
         [
@@ -745,8 +749,12 @@
       "faction": "mongol",
       "kind": "road",
       "name": {
-        "zh": "北方陸路補給（自鄧州）",
-        "en": "Northern overland supply (from Dengzhou)"
+        "zh": "北方陸路補給",
+        "en": "Northern overland supply"
+      },
+      "from": {
+        "zh": "鄧州",
+        "en": "Dengzhou"
       },
       "path": [
         [
@@ -858,6 +866,10 @@
       ]
     ],
     "riverWidth": 5,
+    "riverName": {
+      "zh": "漢水",
+      "en": "Han River"
+    },
     "hills": [
       {
         "pos": [
@@ -935,7 +947,11 @@
             0
           ]
         ],
-        "width": 3
+        "width": 3,
+        "name": {
+          "zh": "唐白河",
+          "en": "Tangbai River"
+        }
       },
       {
         "path": [
@@ -1165,7 +1181,8 @@
               -6,
               27
             ]
-          ]
+          ],
+          "style": "sweep"
         }
       ],
       "fronts": [
@@ -1196,7 +1213,46 @@
           "toward": [
             3,
             10
-          ]
+          ],
+          "style": "comb",
+          "label": {
+            "zh": "蒙哥大軍",
+            "en": "The Great Khan's host"
+          }
+        },
+        {
+          "faction": "song",
+          "path": [
+            [
+              -50,
+              26.6
+            ],
+            [
+              -20,
+              25.6
+            ],
+            [
+              0,
+              25.6
+            ],
+            [
+              20,
+              25.6
+            ],
+            [
+              50,
+              26.6
+            ]
+          ],
+          "style": "teeth",
+          "toward": [
+            3,
+            45
+          ],
+          "label": {
+            "zh": "襄陽守軍",
+            "en": "Xiangyang garrison"
+          }
         }
       ],
       "zones": [
@@ -1355,7 +1411,8 @@
           "label": {
             "zh": "大汗殞命，蒙軍潰退",
             "en": "The Khan falls; the host breaks"
-          }
+          },
+          "style": "sweep"
         },
         {
           "faction": "song",
@@ -1400,7 +1457,8 @@
           "toward": [
             3,
             10
-          ]
+          ],
+          "style": "dotted"
         }
       ],
       "zones": [
@@ -1591,7 +1649,8 @@
           "label": {
             "zh": "築鹿門堡，斷漢水",
             "en": "Lumen fort cuts the river"
-          }
+          },
+          "style": "target"
         }
       ],
       "fronts": [
@@ -1634,7 +1693,12 @@
               130,
               -25
             ]
-          ]
+          ],
+          "style": "dotted",
+          "label": {
+            "zh": "蒙古前沿營寨",
+            "en": "Mongol forward camps"
+          }
         }
       ],
       "zones": [
@@ -1901,7 +1965,8 @@
           "label": {
             "zh": "劉整水師截擊",
             "en": "Liu Zheng's fleet intercepts"
-          }
+          },
+          "style": "target"
         }
       ],
       "fronts": [
@@ -1965,7 +2030,12 @@
               34
             ]
           ],
-          "closed": true
+          "closed": true,
+          "style": "comb",
+          "label": {
+            "zh": "長圍 · 阿朮、劉整",
+            "en": "The Long Ring · Aju & Liu Zheng"
+          }
         }
       ],
       "zones": [
@@ -2202,7 +2272,8 @@
           "label": {
             "zh": "張順、張貴夜破重圍",
             "en": "The Zhang brothers run the blockade"
-          }
+          },
+          "style": "sweep"
         },
         {
           "faction": "mongol",
@@ -2220,7 +2291,8 @@
           "label": {
             "zh": "蒙古戰船攔截",
             "en": "Mongol boats intercept"
-          }
+          },
+          "style": "target"
         }
       ],
       "fronts": [
@@ -2284,7 +2356,12 @@
               34
             ]
           ],
-          "closed": true
+          "closed": true,
+          "style": "comb",
+          "label": {
+            "zh": "長圍 · 阿朮、劉整",
+            "en": "The Long Ring · Aju & Liu Zheng"
+          }
         }
       ],
       "zones": [
@@ -2536,7 +2613,8 @@
           "label": {
             "zh": "龍尾洲伏擊",
             "en": "Ambush at Longweizhou"
-          }
+          },
+          "style": "target"
         }
       ],
       "fronts": [
@@ -2600,7 +2678,12 @@
               34
             ]
           ],
-          "closed": true
+          "closed": true,
+          "style": "comb",
+          "label": {
+            "zh": "長圍 · 阿朮、劉整",
+            "en": "The Long Ring · Aju & Liu Zheng"
+          }
         }
       ],
       "zones": [
@@ -2846,7 +2929,8 @@
               -10,
               -9
             ]
-          ]
+          ],
+          "style": "sweep"
         },
         {
           "faction": "mongol",
@@ -2868,7 +2952,8 @@
           "label": {
             "zh": "焚浮橋",
             "en": "The bridge is burned"
-          }
+          },
+          "style": "target"
         },
         {
           "faction": "mongol",
@@ -2958,7 +3043,12 @@
               3.4
             ]
           ],
-          "closed": true
+          "closed": true,
+          "style": "teeth",
+          "label": {
+            "zh": "合圍襄陽",
+            "en": "Xiangyang encircled"
+          }
         }
       ],
       "zones": [
@@ -3251,7 +3341,12 @@
               3.4
             ]
           ],
-          "closed": true
+          "closed": true,
+          "style": "comb",
+          "label": {
+            "zh": "合圍襄陽 · 阿里海牙",
+            "en": "Xiangyang encircled · Ariq Qaya"
+          }
         }
       ],
       "zones": [
@@ -3497,7 +3592,12 @@
               3.4
             ]
           ],
-          "closed": true
+          "closed": true,
+          "style": "comb",
+          "label": {
+            "zh": "蒙古大軍",
+            "en": "The Mongol host"
+          }
         }
       ],
       "zones": [
