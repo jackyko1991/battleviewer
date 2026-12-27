@@ -96,5 +96,101 @@
     "seed": 32,
     "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
     "out": "concept-s32.png"
+  },
+  {
+    "at": "2026-12-22T08:34:35",
+    "step": "model",
+    "tool": "silicon",
+    "space": "local: TRELLIS.2-4B via trellis-silicon (MIT, Apple Silicon MPS)",
+    "seed": 32,
+    "input": "concept-s32.png",
+    "faces": null,
+    "texture": 1024,
+    "out": "silicon-s32.glb",
+    "bytes": 18882732
+  },
+  {
+    "at": "2026-12-22T08:37:43",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 40,
+    "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s40.png"
+  },
+  {
+    "at": "2026-12-22T08:38:47",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 41,
+    "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s41.png"
+  },
+  {
+    "at": "2026-12-22T08:39:50",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 42,
+    "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s42.png"
+  },
+  {
+    "at": "2026-12-22T08:40:54",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 43,
+    "prompt": "a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s43.png"
+  },
+  {
+    "at": "2026-12-22T08:42:10",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 50,
+    "prompt": "isometric three-quarter aerial view from the front-left corner, about 35 degrees above, showing both the front face and the whole left side in depth: a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s50.png"
+  },
+  {
+    "at": "2026-12-22T08:43:12",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 51,
+    "prompt": "isometric three-quarter aerial view from the front-left corner, about 35 degrees above, showing both the front face and the whole left side in depth: a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s51.png"
+  },
+  {
+    "at": "2026-12-22T08:44:15",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 52,
+    "prompt": "isometric three-quarter aerial view from the front-left corner, about 35 degrees above, showing both the front face and the whole left side in depth: a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s52.png"
+  },
+  {
+    "at": "2026-12-22T08:45:18",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 53,
+    "prompt": "isometric three-quarter aerial view from the front-left corner, about 35 degrees above, showing both the front face and the whole left side in depth: a single freestanding Chinese city gate building, isolated, with no city wall attached on either side and nothing in front: a massive rectangular grey brick gate platform, wider than it is tall, with gently sloping battered walls and a crenellated parapet along its top edge, one tall round-arched gate tunnel through the centre set in a recessed rectangular brick frame with a small stone plaque above it; on top of the platform a wide seven-bay two-storey timber gate hall almost as wide as the platform: grey brick lower walls, red columns, an upper-floor gallery with a wooden lattice balustrade, a lower veranda roof all round and a large grey tiled hip-and-gable roof with ridge ornaments. single object, centred, three-quarter view from slightly above, plain white background, soft even lighting, no shadow, stylised game asset, clean shapes, muted historical colours, Southern Song dynasty China 13th century",
+    "out": "concept-s53.png"
+  },
+  {
+    "at": "2026-12-22T08:48:52",
+    "step": "model",
+    "tool": "silicon",
+    "space": "local: TRELLIS.2-4B via trellis-silicon (MIT, Apple Silicon MPS)",
+    "seed": 53,
+    "input": "concept-s53.png",
+    "faces": null,
+    "texture": 1024,
+    "out": "silicon-s53.glb",
+    "bytes": 10352260
   }
 ]

@@ -1,5 +1,5 @@
 import { Html } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, type ThreeElements } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useT } from '../i18n'
@@ -7,6 +7,7 @@ import type { Battle, Phase } from '../schema/battle'
 import { distToPolyline, fbm, RELIEF_X, riverPath, type HeightFn } from '../engine/terrain'
 import { hash } from '../engine/formation'
 import { pbr, worldBox } from './textures'
+import { roadField } from './roadField'
 import { ModelOr, useModelManifest, type Instance } from './InstancedModel'
 import { coverAt, useLandCover, useSatellite, type LandCover } from './landcover'
 import { groundPaint, tacticalLayers } from './tactical'
@@ -141,12 +142,14 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
     sh.uniforms.uWl = { value: waterLevel }
     sh.uniforms.rockMap = { value: rock.map }
     sh.uniforms.rockNormal = { value: rock.normalMap }
-    sh.uniforms.rockRough = { value: rock.roughnessMap }
     sh.uniforms.tintMap = { value: land?.tint ?? null }
     sh.uniforms.coverMap = { value: land?.cover ?? null }
     sh.uniforms.uLandHalf = { value: land?.half ?? 1 }
     const fields = fieldTextures()
     sh.uniforms.fieldAtlas = { value: fields.atlas }
+    const rfield = roadField()
+    sh.uniforms.roadFieldTex = { value: rfield.tex }
+    sh.uniforms.uMapHalf = rfield.half
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float splat;\nattribute float cavity;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;\nuniform float uLandHalf;\nuniform float uWl;')
       // land uv: x east, z south; the image's row 0 (north, -z) is at v = 1. (The terrain mesh sits at the origin.)
@@ -155,7 +158,7 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
     for (const c of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps'] as const)
       sh.fragmentShader = sh.fragmentShader.replace(`#include <${c}>`, THREE.ShaderChunk[c])
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D rockRough;\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform float uLandHalf;\nuniform float uLayer;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform sampler2D roadFieldTex;\nuniform float uMapHalf;\nuniform float uLandHalf;\nuniform float uLayer;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
       .replace(
         '#include <map_pars_fragment>',
         `#include <map_pars_fragment>
@@ -163,7 +166,13 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
         // are blended by a slow sine field, so no repeat lines up across the map
         vec2 farUv(vec2 uv) { return mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.29 + vec2(0.37, 0.11); }
         float macroMix(vec2 uv) { return 0.5 + 0.35 * sin(uv.x * 0.41 + 1.3 * sin(uv.y * 0.23)) * sin(uv.y * 0.37 + 0.7); }
-        vec4 tex2(sampler2D t, vec2 uv) { return mix(texture2D(t, uv), texture2D(t, farUv(uv)), macroMix(uv)); }`,
+        vec4 tex2(sampler2D t, vec2 uv) { return mix(texture2D(t, uv), texture2D(t, farUv(uv)), macroMix(uv)); }
+        float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x), mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0)), f.x), f.y);
+        }`,
       )
       .replace(
         'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
@@ -181,39 +190,151 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
           const vec3 EARTH = vec3(0.258, 0.165, 0.080);  // #8b7150 earth
           const vec3 WOODS = vec3(0.048, 0.085, 0.021);  // #3e5228 forest floor
           vec3 ground = mix(CROP, GRASS, smoothstep(0.25, 0.85, cover.g));
-          ground = mix(ground, WOODS, smoothstep(0.1, 0.7, cover.r));
-          ground = mix(ground, EARTH, vSplat * 0.35);
+          // the hills (岘山, 鹿門山 ...) are wooded to the top, as on today's imagery: a dense canopy of oak
+          // and pine, dark green mottled with brown, also where the traced cover is thin (quarried today)
+          float hillWood = smoothstep(35.0, 110.0, vRel * 33.3) * (1.0 - smoothstep(0.3, 0.6, cover.b));
+          float wood = max(smoothstep(0.1, 0.7, cover.r), hillWood);
+          vec2 cwp = (vLandUv * 2.0 - 1.0) * uLandHalf;
+          float cn = vnoise(cwp * 2.3) * 0.6 + vnoise(cwp * 7.1) * 0.4; // crowns and stands
+          vec3 canopy = mix(WOODS, vec3(0.06, 0.058, 0.028), smoothstep(0.5, 0.85, vnoise(cwp * 0.9 + 3.7))) * (0.75 + 0.5 * cn);
+          ground = mix(ground, canopy, wood);
+          ground = mix(ground, EARTH, vSplat * 0.35 * (1.0 - wood));
           float patchwork = clamp(dot(tint, vec3(0.2126, 0.7152, 0.0722)) / 0.17, 0.7, 1.35);
-          ground = mix(ground * patchwork, tint, 0.15);
-          // farmland: the open, flat crop ground is cut into plots (rotated a little region by region),
-          // each a rice paddy, a millet field or vegetable beds, with darker earth dikes (田埂) between
+          ground = mix(ground * mix(patchwork, 1.0, wood * 0.6), tint, 0.15 * (1.0 - wood)); // the 2016 winter browns would redden the dark canopy
+          // farmland: the open, flat crop ground is cut into plots squared to the nearest road (the road
+          // field), beyond a grass verge, each a rice paddy, a millet field or vegetable beds, with darker
+          // earth dikes (田埂) between
           {
             vec2 wp = vec2(vLandUv.x * 2.0 - 1.0, (1.0 - vLandUv.y) * 2.0 - 1.0) * uLandHalf; // world x, z
-            vec2 region = floor(wp / 9.0);
-            float ang = (fract(sin(dot(region, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.9;
-            mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-            vec2 q = rot * wp / vec2(1.6, 1.0);
-            vec2 cell = floor(q);
-            float pick = fract(sin(dot(cell, vec2(39.3468, 11.135))) * 24634.6345);
-            vec2 tuv = rot * wp / 0.9;
+            vec4 rf = texture2D(roadFieldTex, (wp + uMapHalf) / (2.0 * uMapHalf));
+            float rd = rf.b * 24.0; // distance to the road
+            // domain warp: the parcels and fields are laid out on gently warped ground, so their borders
+            // wander as real ones do instead of running ruler-straight (a broad sway and a finer wobble)
+            vec2 wq = wp + (vec2(vnoise(wp * 0.09 + 11.3), vnoise(wp * 0.09 - 7.1)) - 0.5) * 3.2
+                         + (vec2(vnoise(wp * 0.35 + 2.0), vnoise(wp * 0.35 - 5.0)) - 0.5) * 0.25;
+            float mn = vnoise(wp * 0.5 + 1.7); // breaks up the mask edges below
+            // straight rectangular plots in irregular parcels (a jittered Voronoi of ~8-unit cells, not a
+            // square lattice, whose clipped edges read as a grid), each squared to the road nearest its seed
+            // and edged with a field bank. Plots shaped by distance to a road curve into rings round its
+            // ends and bends, so the distance only keeps a grass verge along the road
+            vec2 gp = wq / 11.0;
+            vec2 gi = floor(gp), gf = fract(gp);
+            vec2 mo = vec2(0.0), mr = vec2(0.0);
+            float md = 8.0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+              vec2 o = vec2(float(i), float(j));
+              vec2 h = fract(sin(vec2(dot(gi + o, vec2(127.1, 311.7)), dot(gi + o, vec2(269.5, 183.3)))) * 43758.5453);
+              vec2 r = o + 0.1 + 0.8 * h - gf;
+              float d = dot(r, r);
+              if (d < md) { md = d; mr = r; mo = o; }
+            }
+            float edge = 8.0; // distance to the parcel border, in cells
+            vec2 nb = vec2(0.0); // the lot across that border
+            for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+              vec2 o = mo + vec2(float(i), float(j));
+              vec2 h = fract(sin(vec2(dot(gi + o, vec2(127.1, 311.7)), dot(gi + o, vec2(269.5, 183.3)))) * 43758.5453);
+              vec2 r = o + 0.1 + 0.8 * h - gf;
+              vec2 dr = r - mr;
+              if (dot(dr, dr) > 1e-5) {
+                float de = dot(0.5 * (mr + r), normalize(dr));
+                if (de < edge) { edge = de; nb = gi + o; }
+              }
+            }
+            vec2 region = gi + mo;
+            vec4 rr = texture2D(roadFieldTex, ((gp + mr) * 11.0 + uMapHalf) / (2.0 * uMapHalf));
+            vec2 r2 = rr.rg * 2.0 - 1.0;
+            float ra = 0.5 * atan(r2.y, r2.x);
+            mat2 rot = mat2(cos(ra), -sin(ra), sin(ra), cos(ra));
+            vec2 lp = rot * wq;
+            // as on the ground (and in aerial photos): the fields fill each parcel edge to edge, cut into
+            // long strips of uneven width that run parallel to the road (or square to it), some strips
+            // cut again across, some gently curved; a strip runs on to the parcel's bank, meeting it at
+            // whatever angle the bank has
+            vec3 ph = fract(sin(vec3(dot(region, vec2(12.9898, 78.233)), dot(region, vec2(39.346, 11.135)), dot(region, vec2(73.156, 52.235)))) * 43758.5453);
+            vec2 sl = ph.x < 0.7 ? lp : vec2(lp.y, -lp.x); // .x along the strips, .y across them
+            float bend = ph.x > 0.85 ? 0.6 * ph.z : 0.0;
+            float w0 = 2.0 + 2.2 * ph.y; // mean field width (units of 100 m): 200-420 m, as on a real plain
+            float sv = (sl.y + bend * sin(sl.x * 0.3 + ph.z * 6.2832)) / w0 + region.x * 0.37 + region.y * 0.71;
+            // strip boundaries at k + jitter(k): find the strip that holds sv
+            float k0 = floor(sv);
+            float bk0 = k0 + 0.35 * (fract(sin(k0 * 91.7 + ph.z * 17.0) * 43758.5453) - 0.5);
+            float k = sv < bk0 ? k0 - 1.0 : k0;
+            float lo = k + 0.35 * (fract(sin(k * 91.7 + ph.z * 17.0) * 43758.5453) - 0.5);
+            float hi = k + 1.0 + 0.35 * (fract(sin((k + 1.0) * 91.7 + ph.z * 17.0) * 43758.5453) - 0.5);
+            float acrossE = min(sv - lo, hi - sv) * w0;
+            // most strips are cut across into fields 250-600 m long
+            float sh = fract(sin(k * 53.1 + ph.y * 29.0) * 43758.5453);
+            float L = sh < 0.2 ? 1e4 : 2.5 + 3.5 * fract(sh * 7.13);
+            float su = sl.x / L + sh * 3.7;
+            float alongE = min(fract(su), 1.0 - fract(su)) * L;
+            vec2 cell = vec2(k + region.x * 101.0, floor(su) + region.y * 101.0);
+            float pe = min(acrossE, alongE); // distance to the field's edge (world units)
+            // most field edges carry a hedge or a line of trees (as across any old farmed plain); the
+            // rest are bare banks. Which: by the edge's own id, so a hedge runs the whole length
+            float bId = sv - lo < hi - sv ? k : k + 1.0;
+            float hA = step(0.35, fract(sin(bId * 17.31 + ph.x * 41.0) * 43758.5453));
+            float hB = step(0.5, fract(sin(floor(su + 0.5) * 23.7 + k * 3.1) * 43758.5453));
+            float fieldHedge = acrossE < alongE ? hA * (1.0 - smoothstep(0.03, 0.09, acrossE)) : hB * (1.0 - smoothstep(0.03, 0.09, alongE));
+            float whole = 1.0;
+            // a headland round each lot (~100 m in from its border): where the border cuts the strips at a
+            // slant it would leave slivers and small triangles; there the lot's main crop runs on unbroken,
+            // with no field edges, as a ploughed headland does
+            float inLot = smoothstep(0.4, 0.6, edge * 11.0);
+            vec2 ph2 = fract(sin(vec2(dot(cell, vec2(39.3468, 11.135)), dot(cell, vec2(17.17, 91.7)))) * 24634.6345);
+            if (inLot < 0.5) ph2 = vec2(0.2, ph.z * 0.3); // the headland: one field of the main crop, one furrow line
+            // a parcel mostly grows one crop, with a few fields of another
+            float pick = ph2.x < 0.35 || inLot < 0.5 ? ph.y : ph2.y;
+            // furrows: each field its own angle (up to 25 degrees off the strip), pitch and strength, faint
+            // (5-10%); a third are smooth (a flooded paddy, bare fallow); all fade out with distance, so no
+            // stripe pattern tiles or shimmers from high up
+            float fa = (ph2.y - 0.5) * 0.9;
+            vec2 fdir = vec2(cos(fa), sin(fa));
+            vec2 tuv = vec2(dot(sl, fdir), dot(sl, vec2(-fdir.y, fdir.x))) / (0.7 + 0.6 * fract(ph2.x * 7.7));
             // one 2x2 atlas (rice, millet / veg): a quadrant read with the unwrapped uv's gradients, so
             // mip levels do not seam at the wrap. Each is scaled by its mean linear luminance
-            // (0.339 / 0.263 / 0.124), so a plot keeps the ground's brightness
+            // (0.339 / 0.263 / 0.124), so a plot keeps the ground's brightness; each field a shade apart
             vec2 quad = pick < 0.45 ? vec2(0.0) : pick < 0.8 ? vec2(0.5, 0.0) : vec2(0.0, 0.5);
             vec2 auv = quad + 0.004 + fract(tuv) * 0.492;
-            vec3 ft = textureGrad(fieldAtlas, auv, dFdx(tuv) * 0.492, dFdy(tuv) * 0.492).rgb / (pick < 0.45 ? 0.339 : pick < 0.8 ? 0.263 : 0.124);
-            vec2 fq = fract(q);
-            float dike = 1.0 - smoothstep(0.0, 0.05, min(min(fq.x, 1.0 - fq.x) * 1.6, min(fq.y, 1.0 - fq.y)));
-            float farm = (1.0 - smoothstep(0.08, 0.35, cover.r)) * (1.0 - smoothstep(0.02, 0.09, 1.0 - normalize(vWN).y)) * (1.0 - smoothstep(0.15, 0.4, cover.b));
+            float lumN = pick < 0.45 ? 0.339 : pick < 0.8 ? 0.263 : 0.124;
+            vec3 ftTex = textureGrad(fieldAtlas, auv, dFdx(tuv) * 0.492, dFdy(tuv) * 0.492).rgb / lumN;
+            vec3 ftAvg = textureGrad(fieldAtlas, quad + 0.25, vec2(0.12, 0.0), vec2(0.0, 0.12)).rgb / lumN; // the crop's mean colour
+            float fur = fract(ph2.x * 3.3 + ph2.y * 5.1) < 0.35 ? 0.0 : 0.15 + 0.2 * fract(ph2.y * 9.1);
+            fur *= 1.0 - smoothstep(0.25, 0.9, length(fwidth(tuv)));
+            vec3 ft = mix(ftAvg, ftTex, fur);
+            ft *= (0.93 + 0.14 * fract(ph2.x * 13.7)) * (pick < 0.45 ? 0.84 : 1.0); // rice reads paler than its luminance
+            // between the crops: pasture, fresh-ploughed earth, fallow stubble
+            float rest = inLot < 0.5 ? 1.0 : fract(ph2.y * 31.7);
+            if (rest < 0.14) ft = vec3(0.85, 1.1, 0.6) * (0.9 + 0.2 * ph2.x);
+            else if (rest < 0.28) ft = vec3(1.25, 0.95, 0.7) * (0.85 + 0.2 * ph2.x);
+            else if (rest < 0.34) ft = mix(ft, vec3(1.15, 1.0, 0.75), 0.6);
+            fieldHedge *= inLot;
+            float dike = inLot * (1.0 - smoothstep(0.0, 0.045, pe)) * (0.45 + 0.55 * vnoise(wp * 1.7)); // 田埂: thin, worn in places
+            // the lot's border: a bank with a line of trees and scrub (a hedgerow), ~20 m wide
+            vec2 pairId = min(region, nb) * 1.7 + max(region, nb) * 0.31; // same seen from either side
+            float lotHedge = step(0.6, fract(sin(dot(pairId, vec2(12.71, 47.13))) * 43758.5453)); // 2 in 5 borders
+            float lotLine = (1.0 - smoothstep(0.08, 0.2, edge * 11.0));
+            dike = max(dike, lotLine * 0.8); // every lot border is at least a bank
+            float hedge = max(lotLine * lotHedge, fieldHedge * 0.85) * (0.55 + 0.45 * smoothstep(0.25, 0.6, vnoise(wp * 1.3 + 4.0))); // with gaps
+            // feathered by noise along woods, slopes and roads, so the fields fade raggedly into the verge
+            float farm = (1.0 - smoothstep(0.05 + 0.1 * mn, 0.35 + 0.15 * mn, wood)) * (1.0 - smoothstep(0.02 + 0.03 * mn, 0.1 + 0.06 * mn, 1.0 - normalize(vWN).y)) * (1.0 - smoothstep(0.15, 0.4, cover.b));
             farm *= smoothstep(0.15, 0.4, max(cover.g, 0.3)) * (uLayer < 0.5 ? 1.0 : 0.0);
+            farm *= smoothstep(0.16 + 0.15 * mn, 0.45 + 0.25 * mn, rd); // the verge along the road stays grass
+            farm *= whole;
             float gLum = dot(ground, vec3(0.2126, 0.7152, 0.0722));
             vec3 fieldCol = mix(ground * clamp(dot(ft, vec3(0.2126, 0.7152, 0.0722)), 0.4, 1.8), ft * gLum, 0.45);
+            // macro variation over many fields at once: brightness, damp low ground (darker, greener) and
+            // dry ground (yellower), so neighbouring fields read as one landscape, not a quilt
+            float mac = vnoise(wp * 0.045 + 3.1) * 0.65 + vnoise(wp * 0.11 - 8.4) * 0.35;
+            fieldCol *= 0.86 + 0.28 * mac;
+            fieldCol = mix(fieldCol, fieldCol * vec3(0.84, 0.98, 0.8), smoothstep(0.5, 0.85, vnoise(wp * 0.03 + 20.0)) * 0.6);
+            fieldCol = mix(fieldCol, fieldCol * vec3(1.12, 1.04, 0.84), smoothstep(0.5, 0.85, vnoise(wp * 0.03 - 20.0)) * 0.6);
             ground = mix(ground, fieldCol, farm * 0.65);
-            ground = mix(ground, ground * vec3(0.62, 0.55, 0.42), dike * farm * 0.7);
+            ground = mix(ground, ground * vec3(0.7, 0.64, 0.52), dike * farm * 0.45);
+            ground = mix(ground, ground * vec3(0.42, 0.52, 0.3), hedge * farm * 0.8); // dark green: relative, the ground is already dark in linear
           }
           // painted-map contrast: higher ground turns grey-brown (bare ridges, scrub), colours a touch richer
           float relM = vRel * 33.3; // metres above the river (relief is exaggerated x3)
-          ground = mix(ground, vec3(0.20, 0.165, 0.115), smoothstep(70.0, 200.0, relM) * 0.25 * (1.0 - 0.55 * smoothstep(0.2, 0.7, cover.r)));
+          ground = mix(ground, vec3(0.20, 0.165, 0.115), smoothstep(70.0, 200.0, relM) * 0.25 * (1.0 - 0.8 * wood));
           float gl = dot(ground, vec3(0.2126, 0.7152, 0.0722));
           ground = max(mix(vec3(gl), ground, 1.35), 0.0);
           // painted relief (as on an illustrated campaign map): on sloping ground, sunlit faces turn
@@ -221,7 +342,7 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
           vec3 wn = normalize(vWN);
           float hs = dot(wn, normalize(vec3(-1.0, 1.3, -1.0)));
           float steep = smoothstep(0.015, 0.2, 1.0 - wn.y);
-          vec3 lit = ground * vec3(1.32, 1.24, 0.82);
+          vec3 lit = ground * mix(vec3(1.32, 1.24, 0.82), vec3(1.1, 1.18, 0.95), wood); // woods keep their green in the sun
           vec3 shd = ground * vec3(0.4, 0.6, 0.58);
           ground = mix(ground, mix(shd, lit, smoothstep(0.3, 0.97, hs)), steep * 0.85);
           ground *= clamp(1.0 - vCav * 0.55, 0.55, 1.3);
@@ -259,7 +380,8 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
       )
       .replace(
         'vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );',
-        'vec4 texelRoughness = mix( tex2( roughnessMap, vRoughnessMapUv ), tex2( rockRough, vRoughnessMapUv ), vSplat );',
+        // rock shares the grass roughness map (a texture unit is kept for the road field)
+        'vec4 texelRoughness = tex2( roughnessMap, vRoughnessMapUv ) * mix( 1.0, 1.08, vSplat );',
       )
       .replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
@@ -656,16 +778,16 @@ const BRICK_TILE = 1.6 // world units per brick texture repeat
 // city-wall stone: one texture repeat is 8 courses (a little finer than the gatehouse model's)
 const WALL_BRICK_TILE = 0.8
 
-/** A material's map laid by world position (x, z) every `tile` units, whatever the mesh's own UVs. */
-function worldUv<M extends THREE.Material>(m: M, tile: number, key: string): M {
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace(
-      '#include <uv_vertex>',
-      `#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = (modelMatrix * vec4(position, 1.0)).xz / ${tile.toFixed(3)};\n#endif`,
-    )
-  }
-  m.customProgramCacheKey = () => `world-uv-${key}-${tile}`
-  return m
+/** A ground plane whose texture runs along it: the map repeats every `tile` units along its length
+ *  (x) and across it (y), so bricks and furrows follow a street or a ward whatever its angle. */
+function TiledPlane({ w, h, tile, material, ...rest }: { w: number; h: number; tile: number; material: THREE.Material } & ThreeElements['mesh']) {
+  const geo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(w, h)
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / tile, (uv.getY(i) * h) / tile)
+    return g
+  }, [w, h, tile])
+  return <mesh geometry={geo} material={material} {...rest} />
 }
 
 /** A texture from app/public/textures, repeating, in colour space. */
@@ -881,26 +1003,50 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     const ext = [0, 1].map((k) => [Math.min(...loc.map((p) => p[k])), Math.max(...loc.map((p) => p[k]))])
     const LANE = 6 * ek
     // lines of constant u (dir 1, running along v) and constant v (dir 0, running along u)
-    const anchors: number[][] = [[], []]
+    // each gate anchors an avenue; `side` is which half of the city the gate (and its avenue) is in
+    const anchors: { at: number; side: number }[][] = [[], []]
     for (const g of gates) {
       const [gu, gv] = toL(g.x, g.z)
       const nu = g.e.nx * ux + g.e.nz * uz
       const nv = -g.e.nx * uz + g.e.nz * ux
-      if (Math.abs(nu) > Math.abs(nv)) anchors[1].push(gv)
-      else anchors[0].push(gu)
+      if (Math.abs(nu) > Math.abs(nv)) anchors[1].push({ at: gv, side: Math.sign(gu) })
+      else anchors[0].push({ at: gu, side: Math.sign(gv) })
     }
+    // gates on opposite walls that nearly line up share one line of the grid, but each keeps its own
+    // straight avenue: `neg` on the near half, `pos` on the far half; they meet at the central plaza
+    type Line = { at: number; neg: number; pos: number; main: boolean }
     const lines = [0, 1].map((k) => {
       const [lo, hi] = ext[k]
-      const m = [...new Set(anchors[k].map((x) => Math.round(x * 100) / 100))].sort((p, q) => p - q)
-      const stops = [lo, ...m, hi]
-      const out: { at: number; main: boolean }[] = []
+      const groups: { at: number; side: number }[][] = []
+      for (const a of [...anchors[k]].sort((p, q) => p.at - q.at)) {
+        const last = groups[groups.length - 1]
+        if (last && a.at - last[last.length - 1].at < 2.5 * ek) last.push(a)
+        else groups.push([a])
+      }
+      const m = groups.map((gr) => {
+        const at = gr.reduce((t, a) => t + a.at, 0) / gr.length
+        return { at, neg: gr.find((a) => a.side < 0)?.at ?? at, pos: gr.find((a) => a.side > 0)?.at ?? at }
+      })
+      const stops = [{ at: lo, neg: lo, pos: lo }, ...m, { at: hi, neg: hi, pos: hi }]
+      const out: Line[] = []
       for (let i = 0; i < stops.length - 1; i++) {
-        if (i > 0) out.push({ at: stops[i], main: true })
-        const n = Math.max(1, Math.round((stops[i + 1] - stops[i]) / LANE))
-        for (let j = 1; j < n; j++) out.push({ at: stops[i] + ((stops[i + 1] - stops[i]) * j) / n, main: false })
+        if (i > 0) out.push({ ...stops[i], main: true })
+        const n = Math.max(1, Math.round((stops[i + 1].at - stops[i].at) / LANE))
+        for (let j = 1; j < n; j++) {
+          const at = stops[i].at + ((stops[i + 1].at - stops[i].at) * j) / n
+          out.push({ at, neg: at, pos: at, main: false })
+        }
       }
       return out.sort((p, q) => p.at - q.at)
     })
+    // the central plaza (十字街 square): where the main avenues cross, big enough to take up any step
+    // between a pair of avenues
+    const nearest = (k: number) => lines[k].filter((l) => l.main).reduce<Line | null>((m, l) => (!m || Math.abs(l.at) < Math.abs(m.at) ? l : m), null)
+    const pc = [nearest(0)?.at ?? 0, nearest(1)?.at ?? 0]
+    const step = Math.max(0, ...lines.flat().map((l) => Math.abs(l.pos - l.neg)))
+    const PLAZA = Math.max(2.0 * ek, step / 2 + 1.6 * ek)
+    // a line's position on either side of the plaza (t: the coordinate along the line)
+    const lineAt = (ln: Line, k: number, t: number) => (t < pc[k === 0 ? 1 : 0] ? ln.neg : ln.pos)
     const clear = (x: number, z: number, m: number) => inside(x, z, poly) && ringDist(x, z, poly) > m && !walls.some((line) => distToPolyline(x, z, line) < m)
     const streets: { a: P2; b: P2; wide: boolean }[] = []
     // a short straight from each gate onto its avenue
@@ -908,6 +1054,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       const [gu, gv] = toL(g.x, g.z)
       const nu = g.e.nx * ux + g.e.nz * uz
       const nv = -g.e.nx * uz + g.e.nz * ux
+      // straight in from the gate: its avenue runs on the gate's own line to the plaza
       const inward = Math.abs(nu) > Math.abs(nv) ? toW(gu - Math.sign(nu) * 2.4 * ek, gv) : toW(gu, gv - Math.sign(nv) * 2.4 * ek)
       streets.push({ a: [g.x, g.z], b: inward, wide: true })
       // and out through the gate (and the barbican) to the road beyond
@@ -916,11 +1063,16 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     }
     for (const dir of [0, 1])
       for (const ln of lines[dir === 0 ? 1 : 0]) {
+        const k = dir === 0 ? 1 : 0
         const [lo, hi] = ext[dir === 0 ? 0 : 1]
+        const tc = pc[k === 0 ? 1 : 0]
+        const inPlaza = Math.abs(ln.at - pc[k]) < PLAZA
         let run: P2[] = []
         for (let t = lo; t <= hi + 1e-6; t += 0.25 * ek) {
-          const p = dir === 0 ? toW(t, ln.at) : toW(ln.at, t)
-          const ok = clear(p[0], p[1], 1.4 * ek)
+          const at = lineAt(ln, k, t)
+          const p = dir === 0 ? toW(t, at) : toW(at, t)
+          // the avenue breaks at the plaza (and where its two halves change line)
+          const ok = clear(p[0], p[1], 1.4 * ek) && !(inPlaza && Math.abs(t - tc) < PLAZA - 0.1 * ek)
           if (ok) run.push(p)
           if ((!ok || t + 0.25 * ek > hi) && run.length > 1) {
             if (Math.hypot(run[run.length - 1][0] - run[0][0], run[run.length - 1][1] - run[0][1]) > 2 * ek) streets.push({ a: run[0], b: run[run.length - 1], wide: ln.main })
@@ -931,15 +1083,28 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     // wards between the lines
     type Ward = { u0: number; u1: number; v0: number; v1: number; kind: 'ward' | 'yamen' | 'pagoda' | 'field' | 'partial' }
     const wards: Ward[] = []
-    const us = [ext[0][0], ...lines[0].map((l) => l.at), ext[0][1]]
-    const vs = [ext[1][0], ...lines[1].map((l) => l.at), ext[1][1]]
     const inset = (l: { main: boolean } | undefined) => (l ? (l.main ? 1.1 : 0.75) * ek : 0)
-    for (let i = 0; i < us.length - 1; i++)
-      for (let j = 0; j < vs.length - 1; j++) {
-        const u0 = us[i] + inset(lines[0][i - 1])
-        const u1 = us[i + 1] - inset(lines[0][i])
-        const v0 = vs[j] + inset(lines[1][j - 1])
-        const v1 = vs[j + 1] - inset(lines[1][j])
+    // a bounding line's position for a ward: on the ward's side of the plaza
+    const bound = (k: number, i: number, mid: number) => (i < 0 ? ext[k][0] : i >= lines[k].length ? ext[k][1] : lineAt(lines[k][i], k, mid))
+    for (let i = 0; i <= lines[0].length; i++)
+      for (let j = 0; j <= lines[1].length; j++) {
+        const um = ((i ? lines[0][i - 1].at : ext[0][0]) + (i < lines[0].length ? lines[0][i].at : ext[0][1])) / 2
+        const vm = ((j ? lines[1][j - 1].at : ext[1][0]) + (j < lines[1].length ? lines[1][j].at : ext[1][1])) / 2
+        let u0 = bound(0, i - 1, vm) + inset(lines[0][i - 1])
+        let u1 = bound(0, i, vm) - inset(lines[0][i])
+        let v0 = bound(1, j - 1, um) + inset(lines[1][j - 1])
+        let v1 = bound(1, j, um) - inset(lines[1][j])
+        // a ward against the plaza gives way to it, on whichever side leaves it the larger
+        const pu0 = pc[0] - PLAZA - 0.4 * ek
+        const pu1 = pc[0] + PLAZA + 0.4 * ek
+        const pv0 = pc[1] - PLAZA - 0.4 * ek
+        const pv1 = pc[1] + PLAZA + 0.4 * ek
+        if (u0 < pu1 && u1 > pu0 && v0 < pv1 && v1 > pv0) {
+          const cutU = um < pc[0] ? [u0, Math.min(u1, pu0)] : [Math.max(u0, pu1), u1]
+          const cutV = vm < pc[1] ? [v0, Math.min(v1, pv0)] : [Math.max(v0, pv1), v1]
+          if ((cutU[1] - cutU[0]) * (v1 - v0) >= (u1 - u0) * (cutV[1] - cutV[0])) [u0, u1] = cutU
+          else [v0, v1] = cutV
+        }
         if (u1 - u0 < 2 * ek || v1 - v0 < 2 * ek) continue
         const corners = [toW(u0, v0), toW(u1, v0), toW(u1, v1), toW(u0, v1)]
         // a ward cut by the city wall is built up without its own wall
@@ -1030,9 +1195,11 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       const len = Math.hypot(bx - ax, bz - az)
       return { x: (ax + bx) / 2, z: (az + bz) / 2, len, rot: -Math.atan2(bz - az, bx - ax), wide }
     })
-    return { poly, edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks }
+    const [plx, plz] = toW(pc[0], pc[1])
+    const plaza = { x: plx, z: plz, size: 2 * PLAZA, rot: rot0 }
+    return { poly, edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks, plaza }
   }, [w, d, seed, outline, gateSpec, walls, ek, real])
-  const { edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks } = plan
+  const { edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks, plaza } = plan
   const gateScale = gateScaleOf(w, d, e) // small towns get smaller gatehouses
   // the gatehouse model (AI-assisted, pipeline/ai) when the pipeline has it, else the procedural one
   const manifest = useModelManifest()
@@ -1048,8 +1215,10 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     const g = new THREE.MeshStandardMaterial({ ...pbr('aerial_ground_rock'), color: '#b3aa7e', roughness: 1 })
     // the same packed-earth tan as the roads painted on the country outside (Vegetation lanes)
     // streets: packed earth and worn flags (AI texture), in the country roads' tan
-    const r = worldUv(new THREE.MeshStandardMaterial({ map: loadTex('street_city_diff_1k.jpg'), color: '#e2d2b0', roughness: 1 }), 0.9 * e, 'street')
-    return { g, r }
+    const r = new THREE.MeshStandardMaterial({ map: loadTex('street_city_diff_1k.jpg'), color: '#d9cfbb', roughness: 1 })
+    // the main avenues' brick-paved crown (the walkway paving texture), its courses along the street
+    const paved = new THREE.MeshStandardMaterial({ map: loadTex('paving_wall_diff_1k.jpg'), color: '#cfc6b6', roughness: 0.95 })
+    return { g, r, paved }
   }, [])
 
 
@@ -1127,10 +1296,16 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     <group>
       <mesh geometry={ground} material={earth.g} position-y={0.02 * e} receiveShadow />
       {roads.map((r, i) => (
-        <mesh key={i} position={[r.x, (r.wide ? 0.045 : 0.035) * e, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} material={earth.r} receiveShadow>
-          <planeGeometry args={[r.len + (r.wide ? 0 : 0.5 * e), (r.wide ? 1.5 : 0.75) * e]} />
-        </mesh>
+        <TiledPlane key={i} w={r.len + (r.wide ? 0.3 : 0.5) * e} h={(r.wide ? 1.5 : 0.75) * e} tile={0.9 * e} material={earth.r} position={[r.x, (r.wide ? 0.045 : 0.035) * e, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} receiveShadow />
       ))}
+      {/* the central plaza, paved */}
+      <TiledPlane w={plaza.size} h={plaza.size} tile={0.275 * e} material={earth.paved} position={[plaza.x, 0.05 * e, plaza.z]} rotation={[-Math.PI / 2, 0, plaza.rot]} receiveShadow />
+      {/* a paved crown down the main avenues, with only a narrow earth edge either side */}
+      {roads
+        .filter((r) => r.wide)
+        .map((r, i) => (
+          <TiledPlane key={`p${i}`} w={r.len + 0.3 * e} h={1.1 * e} tile={0.275 * e} material={earth.paved} position={[r.x, 0.052 * e, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} receiveShadow />
+        ))}
       <mesh geometry={wallMasonry.brick} material={mat.wall} castShadow receiveShadow />
       <mesh geometry={wallMasonry.stone} material={mat.stone} castShadow receiveShadow />
       {/* pavilions on the corner platforms (角樓) and on the towers where the extra walls end or turn */}
@@ -1229,15 +1404,12 @@ function Landmark({ kind, x, z, su, sv, rot, e, tile, brick }: { kind: string; x
     if (kind !== 'field') return null
     const f = fieldTextures()
     const pick = hash(x * 3.1 + z * 7.7) + 0.5
-    const [map, key] = pick < 0.5 ? [f.veg, 'veg'] : pick < 0.8 ? [f.millet, 'millet'] : [f.rice, 'rice']
-    return worldUv(new THREE.MeshStandardMaterial({ map, roughness: 1 }), 0.9 * e, `field-${key}`)
+    const map = pick < 0.5 ? f.veg : pick < 0.8 ? f.millet : f.rice
+    return new THREE.MeshStandardMaterial({ map, roughness: 1 })
   }, [kind, x, z, e])
   if (kind === 'field')
-    return (
-      <mesh position={[x, 0.05 * e, z]} rotation={[-Math.PI / 2, 0, rot]} material={field!} receiveShadow>
-        <planeGeometry args={[su, sv]} />
-      </mesh>
-    )
+    // the furrows run along the ward
+    return <TiledPlane w={su} h={sv} tile={0.9 * e} material={field!} position={[x, 0.05 * e, z]} rotation={[-Math.PI / 2, 0, rot]} receiveShadow />
   if (kind === 'yamen')
     return (
       <group position={[x, 0, z]} rotation-y={rot}>

@@ -42,12 +42,14 @@ const VERT = /* glsl */ `
 #include <logdepthbuf_pars_vertex>
 attribute float aS;    // distance along the arrow (map units)
 attribute float aV;    // 0..1 across
-attribute float aHalf; // half width here (map units)
+attribute float aHalf; // half width of the strip here (map units)
+attribute float aBody; // half width of the shaft here
+varying float vBody;
 varying float vS;
 varying float vV;
 varying float vHalf;
 void main() {
-  vS = aS; vV = aV; vHalf = aHalf;
+  vS = aS; vV = aV; vHalf = aHalf; vBody = aBody;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <logdepthbuf_vertex>
@@ -62,45 +64,80 @@ uniform vec3 uColor;
 uniform vec3 uLight;
 uniform float uTime;
 uniform float uLen;
-uniform float uHead;   // where the head starts
-uniform float uReveal; // 0..1: the arrow draws itself out when the phase opens
-uniform float uStyle;  // 0 chevron, 1 sweep, 2 target
+uniform float uHead;     // where the head meets the shaft (its inner corners)
+uniform float uBodyHalf; // the shaft's half width there
+uniform float uHeadHalf; // half the head's span, barb to barb
+uniform float uSweep;    // how far the barb tips sweep back behind the inner corners
+uniform float uReveal;   // 0..1: the arrow draws itself out when the phase opens
+uniform float uStyle;    // 0 chevron, 1 sweep, 2 target
 uniform sampler2D uLabel;
 uniform float uHasLabel;
 varying float vS;
 varying float vV;
 varying float vHalf;
+varying float vBody;
+// signed distance (map units, + outside) to the head: tip, barb, inner corner, inner corner, barb
+float sdHead(vec2 p) {
+  vec2 v[5];
+  v[0] = vec2(uLen, 0.0);
+  v[1] = vec2(uHead - uSweep, uHeadHalf);
+  v[2] = vec2(uHead, uBodyHalf);
+  v[3] = vec2(uHead, -uBodyHalf);
+  v[4] = vec2(uHead - uSweep, -uHeadHalf);
+  float d = dot(p - v[0], p - v[0]);
+  float sg = 1.0;
+  for (int i = 0; i < 5; i++) {
+    int j = i == 0 ? 4 : i - 1;
+    vec2 e = v[j] - v[i];
+    vec2 w = p - v[i];
+    vec2 q = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+    d = min(d, dot(q, q));
+    bvec3 c = bvec3(p.y >= v[i].y, p.y < v[j].y, e.x * w.y > e.y * w.x);
+    if (all(c) || all(not(c))) sg = -sg;
+  }
+  return sg * sqrt(d);
+}
 void main() {
   #include <logdepthbuf_fragment>
   if (vS > uReveal * uLen) discard;
-  float across = abs(vV - 0.5) * 2.0;           // 0 centre .. 1 edge
-  float inside = (1.0 - across) * vHalf;          // map units in from the edge
-  float outline = 1.0 - smoothstep(0.14, 0.24, inside);
-  float head = step(uHead, vS);
-  // chevrons ( > ) scrolling to the head; solid head
-  float f = fract((vS + across * vHalf * 0.9 - uTime * 2.2) / 2.4);
-  float chev = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.42, 0.5, f)) * (1.0 - head);
-  vec3 col = mix(uColor, uLight, chev * 0.75 + head * 0.25);
-  col = mix(col, vec3(0.06, 0.05, 0.04), outline * 0.85);
-  float a = mix(0.62 + 0.3 * chev, 0.95, head);
-  a = max(a, outline * 0.9) * smoothstep(0.0, 3.0, vS); // the tail fades in
+  // the arrow as one shape (Hearts of Iron): a shaft, and a slender head whose barbs sweep back
+  // past the shaft; one thin outline runs round the whole of it. The strip under it is wide enough
+  // for the head; the shape is cut here by its signed distance
+  float xs = (vV - 0.5) * 2.0 * vHalf;            // across, map units from the spine
+  bool target = uStyle > 1.5;
+  float dBody = max(abs(xs) - vBody, vS - (target ? uLen : uHead + uBodyHalf));
+  float d = target ? dBody : min(dBody, sdHead(vec2(vS, xs)));
+  float aa = max(fwidth(d), 1e-4);
+  float cover = 1.0 - smoothstep(-aa, aa, d);
+  if (cover <= 0.0) discard;
+  float outline = 1.0 - smoothstep(0.1 - aa, 0.1 + aa, -d); // ~10 m in from the edge
+  float across = clamp(abs(xs) / vBody, 0.0, 1.0);
+  float head = smoothstep(uHead - uSweep - 1.2, uHead, vS) * (target ? 0.0 : 1.0); // the shaft eases into the head
+  // chevrons ( > ) scrolling to the head along the shaft; the head plain, lighter at its spine
+  float f = fract((vS + abs(xs) * 0.9 - uTime * 2.2) / 2.4);
+  float chev = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.42, 0.5, f)) * (1.0 - head) * (target ? 0.0 : 1.0);
+  float spine = head * (1.0 - clamp(abs(xs) / uHeadHalf, 0.0, 1.0));
+  vec3 col = mix(uColor, uLight, chev * 0.75 + spine * 0.35 + head * 0.15);
+  vec3 edgeCol = uColor * 0.35; // the outline: the faction's colour, darkened
+  col = mix(col, edgeCol, outline);
+  float a = mix(0.62 + 0.3 * chev, 0.72, head);
+  a = max(a, outline * 0.92) * smoothstep(0.0, 3.0, vS); // the tail fades in
   if (uStyle > 0.5 && uStyle < 1.5) {
     // sweep: a smooth ribbon, light at its spine, fading in from nothing at the tail; a pulse runs along it
     float t = vS / uLen;
     float pulse = smoothstep(0.0, 0.25, 1.0 - abs(fract(t * 1.5 - uTime * 0.35) - 0.5) * 2.0) * 0.25;
-    col = mix(uColor, uLight, (1.0 - across) * 0.6 + pulse);
-    col = mix(col, vec3(0.06, 0.05, 0.04), outline * 0.5);
-    a = (0.15 + 0.8 * smoothstep(0.0, 0.85, t)) * (1.0 - smoothstep(0.75, 1.0, across) * 0.6);
-  } else if (uStyle > 1.5) {
-    chev = 0.0;
+    col = mix(uColor, uLight, (1.0 - across) * 0.6 * (1.0 - head) + spine * 0.5 + pulse);
+    col = mix(col, edgeCol, outline * 0.7);
+    a = (0.15 + 0.8 * smoothstep(0.0, 0.85, t)) * mix(1.0 - smoothstep(0.75, 1.0, across) * 0.6, 0.85, head);
+    a = max(a, outline * 0.8 * smoothstep(0.0, 0.5, t));
   }
-  // the label, lettered along the body (texture u runs tail -> shoulder)
-  if (uHasLabel > 0.5 && vS < uHead) {
-    vec4 tl = texture2D(uLabel, vec2(vS / uHead, vV));
+  // the label, lettered along the shaft (texture u runs tail -> shoulder, v across the shaft)
+  if (uHasLabel > 0.5 && vS < uHead - uSweep) {
+    vec4 tl = texture2D(uLabel, vec2(vS / uHead, 0.5 + xs / (2.0 * vBody)));
     col = mix(col, tl.rgb, tl.a);
     a = max(a, tl.a);
   }
-  gl_FragColor = vec4(col, a);
+  gl_FragColor = vec4(col, a * cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -108,7 +145,7 @@ void main() {
 
 function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; height: HeightFn; wl: number }) {
   const { l, lang } = useT()
-  const { geo, len, headAt, mid, tip, width, westward } = useMemo(() => ribbon(arrow, height, wl), [arrow, height, wl])
+  const { geo, len, headAt, bodyHalf, headHalf, sweep, mid, tip, width, westward } = useMemo(() => ribbon(arrow, height, wl), [arrow, height, wl])
   const text = arrow.label ? arrow.label[lang] : ''
   // a label lettered along a chevron arrow's body; sweeps and short arrows keep a floating label
   const labelTex = useMemo(() => (text && arrow.style === 'chevron' ? labelTexture(text, headAt, width, westward) : null), [text, arrow.style, headAt, width, westward])
@@ -131,6 +168,9 @@ function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; he
           uTime: { value: 0 },
           uLen: { value: len },
           uHead: { value: headAt },
+          uBodyHalf: { value: bodyHalf },
+          uHeadHalf: { value: headHalf },
+          uSweep: { value: sweep },
           uReveal: { value: 0 },
           uStyle: { value: STYLE[arrow.style] },
           uLabel: { value: null },
@@ -138,7 +178,7 @@ function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; he
         },
       ]),
     })
-  }, [arrow.kind, arrow.style, color, len, headAt])
+  }, [arrow.kind, arrow.style, color, len, headAt, bodyHalf, headHalf, sweep])
   useEffect(() => {
     mat.uniforms.uLabel.value = labelTex
     mat.uniforms.uHasLabel.value = labelTex ? 1 : 0
@@ -186,6 +226,8 @@ function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; he
   )
 }
 
+type P2 = [number, number]
+
 /** The draped arrow strip: 5 vertices across, a sample every ~0.4 units, a sharp shoulder at the head. */
 function ribbon(arrow: Arrow, height: HeightFn, wl: number) {
   const W = (WIDTH[arrow.kind] / 2) * (arrow.style === 'sweep' ? 0.55 : 1)
@@ -193,38 +235,64 @@ function ribbon(arrow: Arrow, height: HeightFn, wl: number) {
   const cum = [0]
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
   const L = cum[cum.length - 1]
-  const headLen = arrow.style === 'target' ? 0.001 : Math.min(W * (arrow.style === 'sweep' ? 3.2 : 2.6), L * 0.4)
+  // the head (Hearts of Iron): slender, its barbs swept back past the inner corners where it meets the
+  // shaft; drawn by the shader inside a strip wide enough for it, from a little behind the barb tips
+  const target = arrow.style === 'target'
+  const headHalf = target ? W : W * (arrow.style === 'sweep' ? 2.4 : 2.0)
+  const sweep = target ? 0 : Math.min(W * 0.75, L * 0.1)
+  const headLen = target ? 0.001 : Math.min(W * (arrow.style === 'sweep' ? 3.6 : 3.0), L * 0.35)
   const headAt = L - headLen
-  // stations: (index along pts, half width); the head shoulder is duplicated (body width, then head width)
-  const st: { i: number; s: number; half: number }[] = []
+  const s0 = Math.max(0, headAt - sweep - 0.15) // the strip widens here
+  const bodyAt = (s: number) => W * (0.55 + 0.45 * Math.min(1, s / (L * 0.35)))
+  // stations: (index along pts, strip half width, shaft half width); the widening is duplicated
+  const st: { i: number; s: number; half: number; body: number }[] = []
   for (let i = 0; i < pts.length; i++) {
     const s = cum[i]
-    if (s < headAt) st.push({ i, s, half: W * (0.55 + 0.45 * Math.min(1, s / (L * 0.35))) })
+    if (target || s < s0) st.push({ i, s, half: bodyAt(s), body: bodyAt(s) })
     else {
-      if (!st.length || st[st.length - 1].s < headAt) st.push({ i, s: headAt, half: W }, { i, s: headAt, half: W * 2.1 })
-      st.push({ i, s, half: W * 2.1 * Math.max(0, (L - s) / headLen) })
+      if (!st.length || st[st.length - 1].s < s0) {
+        const b = bodyAt(s0)
+        st.push({ i, s: s0, half: b, body: b }, { i, s: s0, half: headHalf * 1.06, body: b })
+      }
+      st.push({ i, s, half: headHalf * 1.06, body: bodyAt(s) })
     }
   }
   const pos: number[] = []
   const aS: number[] = []
   const aV: number[] = []
   const aHalf: number[] = []
+  const aBody: number[] = []
   const idx: number[] = []
   const y = (x: number, z: number) => Math.max(height(x, z), wl) + LIFT
-  st.forEach(({ i, s, half }, k) => {
+  // the head is straight: from the shoulder on the path to the tip, whatever the path does there
+  const sh = (() => {
+    let k = 0
+    while (k < cum.length - 1 && cum[k + 1] < s0) k++
+    const t = cum[k + 1] > cum[k] ? (s0 - cum[k]) / (cum[k + 1] - cum[k]) : 0
+    const b = pts[Math.min(k + 1, pts.length - 1)]
+    return [pts[k][0] + (b[0] - pts[k][0]) * t, pts[k][1] + (b[1] - pts[k][1]) * t] as P2
+  })()
+  const tipP = pts[pts.length - 1]
+  const hl = Math.hypot(tipP[0] - sh[0], tipP[1] - sh[1]) || 1
+  const hd: P2 = [(tipP[0] - sh[0]) / hl, (tipP[1] - sh[1]) / hl]
+  st.forEach(({ i, s, half, body }, k) => {
     const a = pts[Math.max(0, i - 1)]
     const b = pts[Math.min(pts.length - 1, i + 1)]
     const tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-    const nx = -(b[1] - a[1]) / tl
-    const nz = (b[0] - a[0]) / tl
+    const inHead = !target && s >= s0
+    const nx = inHead ? -hd[1] : -(b[1] - a[1]) / tl
+    const nz = inHead ? hd[0] : (b[0] - a[0]) / tl
+    const f = (s - s0) / Math.max(L - s0, 1e-6)
+    const c: P2 = inHead ? [sh[0] + (tipP[0] - sh[0]) * f, sh[1] + (tipP[1] - sh[1]) * f] : pts[i]
     for (let j = 0; j < 5; j++) {
       const v = j / 4
-      const x = pts[i][0] + nx * (v - 0.5) * 2 * half
-      const z = pts[i][1] + nz * (v - 0.5) * 2 * half
+      const x = c[0] + nx * (v - 0.5) * 2 * half
+      const z = c[1] + nz * (v - 0.5) * 2 * half
       pos.push(x, y(x, z), z)
       aS.push(s)
       aV.push(v)
-      aHalf.push(Math.max(half, 0.3))
+      aHalf.push(half)
+      aBody.push(body)
       if (k > 0 && j < 4) {
         const p = (k - 1) * 5 + j
         const q = k * 5 + j
@@ -237,6 +305,7 @@ function ribbon(arrow: Arrow, height: HeightFn, wl: number) {
   geo.setAttribute('aS', new THREE.Float32BufferAttribute(aS, 1))
   geo.setAttribute('aV', new THREE.Float32BufferAttribute(aV, 1))
   geo.setAttribute('aHalf', new THREE.Float32BufferAttribute(aHalf, 1))
+  geo.setAttribute('aBody', new THREE.Float32BufferAttribute(aBody, 1))
   geo.setIndex(idx)
   const m = pts[Math.floor(pts.length * 0.45)]
   const e = pts[pts.length - 1]
@@ -244,6 +313,9 @@ function ribbon(arrow: Arrow, height: HeightFn, wl: number) {
     geo,
     len: L,
     headAt,
+    bodyHalf: W,
+    headHalf,
+    sweep,
     mid: [m[0], y(m[0], m[1]) + 1.2, m[1]] as [number, number, number],
     width: W,
     westward: pts[pts.length - 1][0] < pts[0][0],

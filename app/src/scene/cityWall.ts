@@ -35,6 +35,10 @@ class Builder {
     const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize()
     const base = this.pos.length / 3
     const ab = a.distanceTo(b)
+    // a horizontal face is tiled in its own frame (along a->b and across it), so the paving courses
+    // follow the wall whatever its heading; projecting the absolute position keeps a run continuous
+    const ux = (b.x - a.x) / (ab || 1)
+    const uz = (b.z - a.z) / (ab || 1)
     for (const [p, i] of [
       [a, 0],
       [b, 1],
@@ -43,7 +47,7 @@ class Builder {
     ] as [THREE.Vector3, number][]) {
       this.pos.push(p.x, p.y, p.z)
       this.nor.push(n.x, n.y, n.z)
-      if (horizontal) this.uv.push(p.x / this.tile, p.z / this.tile)
+      if (horizontal) this.uv.push((p.x * ux + p.z * uz) / this.tile, (-p.x * uz + p.z * ux) / this.tile)
       else this.uv.push((i === 1 || i === 2 ? ab : 0) / this.tile, p.y / this.tile)
       const s = this.shade(p.y)
       this.col.push(s, s, s)

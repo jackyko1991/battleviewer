@@ -370,7 +370,11 @@ function LayerPanel({ battle }: { battle: Battle }) {
   ] as const
   return (
     <div className="layers">
-      <b>{t('layers')}</b>
+      {/* the satellite note sits on the title row, so choosing a layer never moves the buttons */}
+      <div className="layers-head">
+        <b>{t('layers')}</b>
+        {v.baseMap === 'satellite' && <small className="sat-note">{t('satNote')}</small>}
+      </div>
       {bases.length > 0 && (
         <div className="layer-bases" role="radiogroup">
           {bases.map((b) => (
@@ -384,7 +388,6 @@ function LayerPanel({ battle }: { battle: Battle }) {
           ))}
         </div>
       )}
-      {v.baseMap === 'satellite' && <small className="sat-note">{t('satNote')}</small>}
       <div className="layer-toggles">
         {toggles.map(([k, on, flip]) => (
           <label key={k}>

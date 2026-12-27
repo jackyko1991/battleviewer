@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { HeightFn } from '../engine/terrain'
-import { roadPath } from '../engine/roads'
+import { riverPath, roadPath } from '../engine/roads'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 
@@ -31,8 +31,8 @@ export function Supply({ battle, height, phase }: { battle: Battle; height: Heig
             color={STATUS_COLOR[st] ?? openGlow(factionColor.get(r.faction))}
             height={height}
             waterLevel={battle.terrain.waterLevel}
-            // overland routes follow the road over the ground (true-scale battles)
-            path={battle.terrain.dem && r.kind !== 'river' ? roadPath(battle, height, r.path) : r.path}
+            // overland routes follow the road over the ground, river routes the channel (true-scale battles)
+            path={!battle.terrain.dem ? r.path : r.kind === 'river' ? riverPath(battle, height, r.path) : roadPath(battle, height, r.path)}
           />
         )
       })}
@@ -64,6 +64,10 @@ function Route(props: {
   const cargo = useRef<THREE.InstancedMesh>(null!)
   const m = useMemo(() => new THREE.Matrix4(), [])
   const p = useMemo(() => new THREE.Vector3(), [])
+  const tan = useMemo(() => new THREE.Vector3(), [])
+  const q = useMemo(() => new THREE.Quaternion(), [])
+  const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
+  const one = useMemo(() => new THREE.Vector3(1, 1, 1), [])
 
   useFrame(({ clock }) => {
     if (!cargo.current) return
@@ -72,7 +76,10 @@ function Route(props: {
       const u = (clock.elapsedTime * speed + i / cargoCount) % 1
       curve.getPointAt(u, p)
       p.y = Math.max(height(p.x, p.z), waterLevel) + 0.7
-      m.makeTranslation(p.x, p.y, p.z)
+      // bow to the way ahead: the boat's long (x) axis along the route's tangent here
+      curve.getTangentAt(u, tan)
+      q.setFromAxisAngle(up, Math.atan2(-tan.z, tan.x))
+      m.compose(p, q, one)
       cargo.current.setMatrixAt(i, m)
     }
     cargo.current.instanceMatrix.needsUpdate = true

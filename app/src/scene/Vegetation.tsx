@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { fillRoadField } from './roadField'
 import { catmullRom, distToPolyline, fbm, type HeightFn } from '../engine/terrain'
 import { roadPath } from '../engine/roads'
 import { HouseSet, pickKind, type HouseItem, type HouseKind } from './Houses'
@@ -95,22 +96,6 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
       const hb = height(bx, bz)
       return Math.abs(hb - height(ax, az)) <= MAX_GRADE * Math.hypot(bx - ax, bz - az) && hb - h0 <= MAX_CLIMB
     }
-    const wander = (start: P, dir: P, len: number, seed: number): P[] => {
-      const pts: P[] = [start]
-      let [x, z] = start
-      let a = Math.atan2(dir[1], dir[0])
-      const h0 = height(x, z)
-      for (let s = 0; s < len; s += 1.5) {
-        a += fbm(seed + s * 0.07, seed * 0.3) * 0.35
-        const px = x
-        const pz = z
-        x += Math.cos(a) * 1.5
-        z += Math.sin(a) * 1.5
-        if (Math.abs(x) > half - 1 || Math.abs(z) > half - 1 || height(x, z) < wl + 0.1 || coverAt(land, x, z)[2] > 0.3 || !easy(h0, px, pz, x, z)) break
-        pts.push([x, z])
-      }
-      return pts
-    }
     const gateRoads: P[][] = []
     const moatBridges: MoatBridge[] = []
     battle.structures.forEach((s, si) => {
@@ -182,19 +167,6 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         lanes.push(main)
         gateRoads.push(main)
         houseAlong(main, 1.6, 7, seed)
-        // side lanes every few hundred metres
-        for (let i = 2; i < main.length - 1; i += 3) {
-          const [ax, az] = main[i - 1]
-          const [bx, bz] = main[i]
-          for (const side of [-1, 1]) {
-            if (hash(seed + i * 4.1 + side) > 0.15) continue
-            const len = Math.hypot(bx - ax, bz - az) || 1
-            const lane = wander([bx, bz], [(-(bz - az) / len) * side, ((bx - ax) / len) * side], 5 + (hash(seed + i) + 0.5) * 6, seed + i * 2.9 + side)
-            if (lane.length < 2) continue
-            lanes.push(lane)
-            houseAlong(lane, 1.0, 5, seed + i * 9.7 + side)
-          }
-        }
       }
     })
     // waterfront: where a wall faces the river, a strip of riverside houses (市肆), a stone quay
@@ -286,29 +258,34 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         if (site(hx, hz) && claim(hx, hz)) houses.push({ x: hx, z: hz, rot: rot + (k % 2) * (Math.PI / 2), s: 0.8 + (hash(i * 13 + k) + 0.5) * 0.3, kind: pickKind(i * 13 + k * 3.3, [[3, 6], [0, 3], [2, 1]]) })
       }
     }
-    // one connected road network (Prim's tree): start from the supply roads and the gate roads, then
-    // join the nearest unconnected hamlet to the nearest point already on the network, by a track that
-    // follows the ground. Nothing dangles on its own.
-    const net: P[] = []
-    for (const r of battle.supplyRoutes) if (r.kind === 'road' || r.kind === 'cart') net.push(...(roadPath(battle, height, r.path) as P[]))
-    for (const ln of gateRoads) net.push(...ln)
+    // one connected road network (Prim's tree) that reads like farm country: villages link to each other
+    // in chains, and only join the main roads at a few shared junctions. The roads offer a junction every
+    // ~6 units and a link to one costs 1.6x its length, so a village next to a road usually ties to its
+    // neighbour instead of sending its own spur (which drew a comb of parallel stubs along every road).
+    // the supply roads, each its own line (run together as one list, they would count as joined)
+    const supplyLines: P[][] = battle.supplyRoutes.filter((r) => r.kind === 'road' || r.kind === 'cart').map((r) => roadPath(battle, height, r.path) as P[])
+    const net: P[] = [...supplyLines.flat(), ...gateRoads.flat()]
+    const JUNCTION = 6
+    const ROAD_COST = 1.6
+    const junctions: P[] = []
+    for (const q of net) if (!junctions.some(([jx, jz]) => (jx - q[0]) ** 2 + (jz - q[1]) ** 2 < JUNCTION * JUNCTION)) junctions.push(q)
     const bestD = hamlets.map(() => Infinity)
     const bestP: (P | null)[] = hamlets.map(() => null)
     const done = hamlets.map(() => false)
-    const relax = (pts: P[]) => {
+    const relax = (pts: P[], cost: number) => {
       for (const [i, [hx, hz]] of hamlets.entries()) {
         if (done[i]) continue
         for (const q of pts) {
-          const d = (q[0] - hx) ** 2 + (q[1] - hz) ** 2
+          const d = Math.hypot(q[0] - hx, q[1] - hz) * cost
           if (d < bestD[i]) [bestD[i], bestP[i]] = [d, q]
         }
       }
     }
-    if (!net.length && hamlets.length) {
+    if (!junctions.length && hamlets.length) {
       done[0] = true
-      net.push(hamlets[0])
+      relax([hamlets[0]], 1)
     }
-    relax(net)
+    relax(junctions, ROAD_COST)
     for (;;) {
       let i = -1
       for (let j = 0; j < hamlets.length; j++) if (!done[j] && bestP[j] && (i < 0 || bestD[j] < bestD[i])) i = j
@@ -317,9 +294,11 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
       const to = bestP[i]!
       const track = roadPath(battle, height, [hamlets[i], to]) as P[]
       lanes.push(track)
-      relax(track.filter((_, k) => k % 2 === 0))
+      // the new village, and its track's far end, are now places others can tie to
+      relax([hamlets[i], ...track.filter((_, k) => k % 3 === 0)], 1)
     }
-    lanes.push(...joinNetwork(battle, height, wl, lanes, net))
+    lanes.push(...joinNetwork(battle, height, wl, lanes, supplyLines))
+    lanes.push(...addLoops(battle, height, wl, lanes, supplyLines, hamlets, gateRoads.map((g) => g[g.length - 1]), gateRoads.map((g) => g[1])))
     return { lanes, houses, hamlets, quays, jetties, moatBridges }
   }, [battle, site, height, land, wl, half])
 
@@ -342,13 +321,17 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
     for (const q of town.quays) draw(q, 2.6, 'rgba(178, 170, 152, 0.95)') // stone quay
     for (const l of town.lanes) draw(l, 3.2, 'rgba(120, 100, 70, 0.45)')
     for (const l of town.lanes) draw(l, 2, 'rgba(214, 196, 150, 0.9)')
+    const roads: P[][] = [...town.lanes]
     for (const r of battle.supplyRoutes)
       if (r.kind === 'road' || r.kind === 'cart') {
         const rp = roadPath(battle, height, r.path) as P[]
         draw(rp, 5.5, 'rgba(120, 100, 70, 0.45)')
         draw(rp, 3.8, 'rgba(222, 204, 158, 0.95)')
+        roads.push(rp)
       }
     g.tex.needsUpdate = true
+    // the farm plots are laid out from these roads (terrain shader)
+    fillRoadField(roads, half)
   }, [town, battle, half, height])
 
   const houseItems = useMemo(
@@ -596,10 +579,10 @@ function Landings({ jetties, wl, e }: { jetties: { x: number; z: number; rot: nu
  * which link the two banks) into connected pieces, then join each stray piece to the main network by
  * a track over the easiest ground, never straight across the river. Returns the new tracks.
  */
-function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[]) {
+function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[][]) {
   type Piece = { pts: P[]; draw: boolean }
   const pieces: Piece[] = lanes.filter((l) => l.length > 1).map((l) => ({ pts: l, draw: true }))
-  if (supply.length > 1) pieces.push({ pts: supply, draw: false })
+  for (const l of supply) if (l.length > 1) pieces.push({ pts: l, draw: false })
   for (const st of battle.structures) {
     if (st.kind !== 'bridge') continue
     const th = (-st.rotation * Math.PI) / 180
@@ -642,7 +625,6 @@ function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][],
   })
   const size = (g: number[]) => g.reduce((a, i) => a + pieces[i].pts.length, 0)
   const order = [...groups.values()].sort((a, b) => size(b) - size(a))
-  const main: P[] = order.length ? order[0].flatMap((i) => pieces[i].pts) : []
   // a straight line between two points that crosses the river (or a wide stretch of water)
   const wet = (a: P, b: P) => {
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)
@@ -654,19 +636,118 @@ function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][],
     }
     return false
   }
+  // join the pieces as a tree over the shortest dry links (Kruskal): every pair of pieces that can be
+  // linked without crossing the river, nearest first. (Joining each only to the biggest piece left
+  // the pieces on the other bank from it unjoined, even to each other.)
   const tracks: P[][] = []
-  for (const g of order.slice(1)) {
-    const pts = g.flatMap((i) => pieces[i].pts)
-    let best: [number, P, P] | null = null
-    for (let a = 0; a < pts.length; a += 2)
-      for (let b = 0; b < main.length; b += 3) {
-        const d = (pts[a][0] - main[b][0]) ** 2 + (pts[a][1] - main[b][1]) ** 2
-        if (!best || d < best[0]) if (!wet(pts[a], main[b])) best = [d, pts[a], main[b]]
+  const gpts = order.map((g) => g.flatMap((i) => pieces[i].pts).filter((_, k, arr) => k % 2 === 0 || k === arr.length - 1))
+  const links: [number, number, number, P, P][] = []
+  for (let x = 0; x < gpts.length; x++)
+    for (let y = x + 1; y < gpts.length; y++) {
+      // the closest few point pairs between the two pieces; the first that stays dry
+      const cand: [number, P, P][] = []
+      for (const pa of gpts[x])
+        for (const pb of gpts[y]) {
+          const d = (pa[0] - pb[0]) ** 2 + (pa[1] - pb[1]) ** 2
+          if (cand.length < 24 || d < cand[cand.length - 1][0]) {
+            cand.push([d, pa, pb])
+            cand.sort((u, v) => u[0] - v[0])
+            if (cand.length > 24) cand.pop()
+          }
+        }
+      const ok = cand.find(([, pa, pb]) => !wet(pa, pb))
+      if (ok) links.push([ok[0], x, y, ok[1], ok[2]])
+    }
+  links.sort((u, v) => u[0] - v[0])
+  const gp = order.map((_, i) => i)
+  const gf = (i: number): number => (gp[i] === i ? i : (gp[i] = gf(gp[i])))
+  for (const [, x, y, pa, pb] of links) {
+    if (gf(x) === gf(y)) continue
+    gp[gf(x)] = gf(y)
+    tracks.push(roadPath(battle, height, [pa, pb]) as P[])
+  }
+  return tracks
+}
+
+/**
+ * A tree of roads leaves every gate road and village track a dead end, and two villages a field apart
+ * can be an hour's walk apart by road. Real farm country has loops: link two places (villages, and
+ * the far ends of the gate roads) when the road between them is far longer than the straight line,
+ * nearest pairs first, by a track over the easiest ground that keeps off the river and out of the
+ * walled cities. Returns the new tracks.
+ */
+function addLoops(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[][], hamlets: P[], ends: P[], gates: P[]) {
+  // the network as a graph: every road point a node (points in the same 0.3-unit cell are one)
+  const ids = new Map<string, number>()
+  const adj: [number, number][][] = []
+  const node = ([x, z]: P) => {
+    const k = `${Math.round(x / 0.3)},${Math.round(z / 0.3)}`
+    let i = ids.get(k)
+    if (i === undefined) {
+      ids.set(k, (i = adj.length))
+      adj.push([])
+    }
+    return i
+  }
+  const addLine = (l: P[]) => {
+    for (let k = 1; k < l.length; k++) {
+      const a = node(l[k - 1])
+      const b = node(l[k])
+      if (a === b) continue
+      const d = Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1])
+      adj[a].push([b, d])
+      adj[b].push([a, d])
+    }
+  }
+  for (const l of lanes) addLine(l)
+  for (const l of supply) addLine(l)
+  // road distance from a to b, given up beyond `cap`
+  const roadDist = (a: number, b: number, cap: number) => {
+    const dist = new Map<number, number>([[a, 0]])
+    const open: [number, number][] = [[0, a]]
+    while (open.length) {
+      let m = 0
+      for (let i = 1; i < open.length; i++) if (open[i][0] < open[m][0]) m = i
+      const [d, u] = open[m]
+      open[m] = open[open.length - 1]
+      open.pop()
+      if (u === b) return d
+      if (d > cap || d > (dist.get(u) ?? Infinity)) continue
+      for (const [v, w] of adj[u]) {
+        const nd = d + w
+        if (nd < (dist.get(v) ?? Infinity) && nd <= cap) {
+          dist.set(v, nd)
+          open.push([nd, v])
+        }
       }
-    if (!best) continue // across the river from everything: its own bank's network
-    const track = roadPath(battle, height, [best[1], best[2]]) as P[]
-    tracks.push(track)
-    main.push(...pts, ...track)
+    }
+    return Infinity
+  }
+  const cities = battle.structures.filter((s) => s.kind === 'city').map((s) => ({ x: s.pos[0], z: s.pos[1], r: Math.max(s.size[0], s.size[1]) / 2 + 0.3 })) // the walls (the moat keeps tracks off them)
+  // the gate roads link up just outside the moat too (a road round the city from gate to gate)
+  const places = [...hamlets.map((p) => ({ p, reach: 10 })), ...ends.map((p) => ({ p, reach: 15 })), ...gates.map((p) => ({ p, reach: 18, gate: true }))]
+  const pairs: [number, number, number][] = []
+  for (let i = 0; i < places.length; i++)
+    for (let j = i + 1; j < places.length; j++) {
+      const d = Math.hypot(places[i].p[0] - places[j].p[0], places[i].p[1] - places[j].p[1])
+      if (d > 2 && d < Math.max(places[i].reach, places[j].reach)) pairs.push([d, i, j])
+    }
+  pairs.sort((a, b) => a[0] - b[0])
+  const tracks: P[][] = []
+  for (const [d, i, j] of pairs) {
+    if (tracks.length >= 70) break
+    const a = places[i].p
+    const b = places[j].p
+    if (roadDist(node(a), node(b), d * 2.4) <= d * 2.4) continue // already close by road
+    const t = roadPath(battle, height, [a, b]) as P[]
+    let len = 0
+    for (let k = 1; k < t.length; k++) len += Math.hypot(t[k][0] - t[k - 1][0], t[k][1] - t[k - 1][1])
+    // round a hill or a marsh: not worth a track (between two gates, worth more: round a moat's bay)
+    if (len > d * ('gate' in places[i] && 'gate' in places[j] ? 2.4 : 1.6)) continue
+    if (t.filter(([x, z]) => height(x, z) < wl + 0.03).length > 1) continue // through water
+    if (t.some(([x, z]) => cities.some((c) => Math.hypot(x - c.x, z - c.z) < c.r))) continue // through a city
+    tracks.push(t)
+    addLine(t)
   }
   return tracks
 }

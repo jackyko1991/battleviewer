@@ -25,6 +25,7 @@ REPO = 'https://github.com/jackyko1991/battleviewer/blob/main'
 
 TOOLS = {
     'trellis': ('Microsoft TRELLIS (MIT)', 'CC0 1.0'),
+    'silicon': ('Microsoft TRELLIS.2 (MIT), run locally with trellis-silicon (MIT)', 'CC0 1.0'),
     'trellis2': ('Microsoft TRELLIS.2 (MIT)', 'CC0 1.0'),
     'sf3d': ('Stability AI Stable Fast 3D (Stability AI Community Licence)', 'CC0 1.0'),
     'tripo': ('Tripo3D (free tier)', 'CC BY 4.0'),

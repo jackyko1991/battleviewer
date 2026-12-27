@@ -8,6 +8,7 @@ import type { HeightFn } from './terrain'
  * so the supply line, its cargo and the road painted on the ground are the same line.
  */
 const cache = new WeakMap<HeightFn, Map<string, Vec2[]>>()
+const riverCache = new WeakMap<HeightFn, Map<string, Vec2[]>>()
 const grids = new WeakMap<HeightFn, Float32Array>()
 
 export function roadPath(b: Battle, height: HeightFn, way: Vec2[]): Vec2[] {
@@ -29,7 +30,31 @@ export function roadPath(b: Battle, height: HeightFn, way: Vec2[]): Vec2[] {
   return p
 }
 
-function astar(a: Vec2, b: Vec2, half: number, wl: number, height: HeightFn): Vec2[] {
+/**
+ * River supply routes keep to the water: the same least-cost search, where a cell of land costs a
+ * portage (so the route follows the channel round every bend) and water near a bank costs a little
+ * more than open water (so boats keep to midstream). Lightly smoothed, which stays inside the channel.
+ */
+export function riverPath(b: Battle, height: HeightFn, way: Vec2[]): Vec2[] {
+  let m = riverCache.get(height)
+  if (!m) riverCache.set(height, (m = new Map()))
+  const key = JSON.stringify(way)
+  let p = m.get(key)
+  if (!p) {
+    const half = b.meta.mapSize[0] / 2
+    const wl = b.terrain.waterLevel
+    p = []
+    for (let i = 0; i < way.length - 1; i++) {
+      const leg = astar(way[i], way[i + 1], half, wl, height, true)
+      p.push(...(i ? leg.slice(1) : leg))
+    }
+    p = smooth(p, 2)
+    m.set(key, p)
+  }
+  return p
+}
+
+function astar(a: Vec2, b: Vec2, half: number, wl: number, height: HeightFn, onWater = false): Vec2[] {
   const N = Math.round(half * 2) // 1-unit cells
   const idx = (i: number, j: number) => j * N + i
   const cell = (x: number) => Math.max(0, Math.min(N - 1, Math.floor(x + half)))
@@ -63,10 +88,27 @@ function astar(a: Vec2, b: Vec2, half: number, wl: number, height: HeightFn): Ve
       const nj = cj + dj
       if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue
       const n = idx(ni, nj)
-      const dh = Math.abs(H[n] - H[cur])
-      const slope = dh / len
-      let cost = len * (1 + 30 * slope + 400 * slope * slope)
-      if (H[n] < wl + 0.05) cost += 25 // a ford or a ferry: crossing water is a last resort
+      let cost: number
+      if (onWater) {
+        // land: a portage, only where there is no way round by water; water next to land: shallows
+        const wet = (k: number) => H[k] < wl
+        if (!wet(n)) cost = len * 60
+        else {
+          let bank = 0
+          for (let dj2 = -2; dj2 <= 2; dj2++)
+            for (let di2 = -2; di2 <= 2; di2++) {
+              const ii = ni + di2
+              const jj = nj + dj2
+              if (ii >= 0 && jj >= 0 && ii < N && jj < N && !wet(idx(ii, jj))) bank++
+            }
+          cost = len * (1 + bank * 0.35)
+        }
+      } else {
+        const dh = Math.abs(H[n] - H[cur])
+        const slope = dh / len
+        cost = len * (1 + 30 * slope + 400 * slope * slope)
+        if (H[n] < wl + 0.05) cost += 25 // a ford or a ferry: crossing water is a last resort
+      }
       const ng = g[cur] + cost
       if (ng < g[n]) {
         g[n] = ng

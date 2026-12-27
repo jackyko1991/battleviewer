@@ -18,7 +18,7 @@ const ui = {
   satellite: { zh: '現代衛星', en: 'Today (satellite)' },
   fronts: { zh: '戰線', en: 'Fronts' },
   markers: { zh: '據點兵力', en: 'Counters' },
-  satNote: { zh: '2016 年衛星影像（今貌，非宋元地貌）', en: '2016 imagery: today, not the 13th-century land' },
+  satNote: { zh: '2016 年衛星影像（今貌，非宋元地貌）', en: '2016 imagery, not 13th-c. land' },
   front: { zh: '戰線（齒向敵）', en: 'Front (teeth face the enemy)' },
   attack: { zh: '進攻／行動', en: 'Attack / operation' },
   phase: { zh: '戰況', en: 'Phase' },

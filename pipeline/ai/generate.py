@@ -4,6 +4,8 @@ AI-assisted model generation through free Hugging Face Spaces (first stage of th
     pixi run ai-concept tower_gate_song          concept image from the catalog prompt (FLUX.1-schnell)
     pixi run ai-model tower_gate_song            image -> 3D model (TRELLIS.2, or --tool sf3d)
     pixi run ai-model tower_gate_song -- --seed 7 --tool sf3d
+    pixi run ai-model tower_gate_song -- --tool silicon   TRELLIS.2 on this Mac (trellis-silicon; no quota)
+                                                 (default --tool auto: cloud while the free quota lasts, then local)
     pixi run ai-concept tower_gate_song -- --local        same, on this Mac (mflux; no Hugging Face quota)
     pixi run ai-concept tower_gate_song -- --turnaround   4-view orthographic sheet, cut into views
     pixi run ai-model tower_gate_song -- --turnaround     TRELLIS multi-image from those views
@@ -42,7 +44,11 @@ SPACES = {
     'trellis': 'trellis-community/TRELLIS',  # TRELLIS v1 (MIT); fits the free ZeroGPU time limit
     'trellis2': 'microsoft/TRELLIS.2',        # asks for 6 GPU minutes: needs Hugging Face PRO
     'sf3d': 'stabilityai/stable-fast-3d',
+    'silicon': 'local: TRELLIS.2-4B via trellis-silicon (MIT, Apple Silicon MPS)',
 }
+
+# trellis-silicon checkout (github.com/sanchez-kim/trellis-silicon), set up with its setup.sh
+SILICON = os.environ.get('TRELLIS_SILICON', os.path.expanduser('~/Projects/trellis-silicon'))
 
 
 def catalog():
@@ -239,6 +245,24 @@ def model_sf3d(image, seed, args):
     return path_of(res), res
 
 
+def model_silicon(image, seed, args):
+    """TRELLIS.2 on this Mac: the trellis-silicon CLI in its own venv. HF_TOKEN (gated DINOv3) comes
+    from the environment; the weights (~15 GB) are cached by Hugging Face on the first run."""
+    exe = os.path.join(SILICON, '.venv', 'bin', 'trellis-silicon')
+    if not os.path.exists(exe):
+        sys.exit(f'trellis-silicon not set up at {SILICON} (set TRELLIS_SILICON, run its setup.sh)')
+    out = os.path.join(SILICON, 'outputs', f'bv-{os.getpid()}')
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    pipe = {512: '512', 1024: '1024_cascade', 1536: '1024_cascade'}[args.resolution]
+    cmd = [exe, os.path.abspath(image), '--seed', str(seed), '--output', out,
+           '--pipeline-type', pipe, '--texture-size', str(min(args.texture, 2048))]
+    env = dict(os.environ)
+    if args.faces:
+        env['BAKE_MAX_FACES'] = str(args.faces)
+    subprocess.run(cmd, check=True, cwd=SILICON, env=env)
+    return out + '.glb', cmd
+
+
 def latest_views(folder):
     sheets = sorted(
         (f for f in os.listdir(folder) if f.startswith('turnaround-') and '-v' not in f),
@@ -250,12 +274,33 @@ def latest_views(folder):
     return sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith(base + '-v'))
 
 
+def quota_error(e):
+    m = str(e)
+    return 'ZeroGPU quota' in m or 'exceeded your' in m or 'GPU duration' in m
+
+
 def model(a, folder, seed, args):
+    """--tool auto (the default): the free cloud TRELLIS while the Hugging Face ZeroGPU quota lasts, then
+    TRELLIS.2 on this Mac (trellis-silicon) when the quota is spent or there is no token."""
+    if args.tool == 'auto':
+        if os.environ.get('HF_TOKEN'):
+            try:
+                args.tool = 'trellis'
+                return model(a, folder, seed, args)
+            except Exception as e:  # noqa: BLE001 - gradio_client raises AppError / ValueError
+                if not quota_error(e):
+                    raise
+                print(f'cloud quota spent ({str(e)[:80]}...): running TRELLIS.2 locally', file=sys.stderr)
+        args.tool = 'silicon'
+        return model(a, folder, seed, args)
     args.views = latest_views(folder) if args.turnaround else []
     if args.views and args.tool != 'trellis':
-        sys.exit('multi-view input needs --tool trellis')
+        if args.tool == 'silicon':
+            args.views = []  # trellis-silicon is single-image: use the image instead
+        else:
+            sys.exit('multi-view input needs --tool trellis')
     image = args.views[0] if args.views and not args.image else input_image(folder, args.image)
-    fn = {'trellis': model_trellis, 'trellis2': model_trellis2, 'sf3d': model_sf3d}[args.tool]
+    fn = {'trellis': model_trellis, 'trellis2': model_trellis2, 'sf3d': model_sf3d, 'silicon': model_silicon}[args.tool]
     src, raw = fn(image, seed, args)
     if not src or not src.lower().endswith(('.glb', '.gltf')):
         sys.exit(f'{args.tool} returned no model: {raw!r}')
@@ -275,7 +320,7 @@ def main():
     ap.add_argument('step', choices=['concept', 'model'])
     ap.add_argument('name')
     ap.add_argument('--seed', type=int, default=0)
-    ap.add_argument('--tool', choices=['trellis', 'trellis2', 'sf3d'], default=None, help='default: the catalog entry\'s tool')
+    ap.add_argument('--tool', choices=['auto', 'trellis', 'trellis2', 'sf3d', 'silicon'], default='auto', help='auto: cloud TRELLIS while the free quota lasts, else TRELLIS.2 locally (silicon)')
     ap.add_argument('--image', help='input image instead of ref.* / the latest concept')
     ap.add_argument('--faces', type=int, default=None, help='face target asked of the generator (TRELLIS.2 min 100000, SF3D -1 = auto; the app budget is applied later)')
     ap.add_argument('--texture', type=int, default=1024)
@@ -292,7 +337,6 @@ def main():
     if args.step == 'concept':
         print(concept(cat, a, folder, args.seed, args.turnaround, args.local))
     else:
-        args.tool = args.tool or a.get('tool', 'trellis')
         print(model(a, folder, args.seed, args))
 
 
