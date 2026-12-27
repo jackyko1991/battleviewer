@@ -6,7 +6,7 @@ previews), so each button shows what that layer really looks like:
     pixi run layer-thumbs -- xiangyang
 
 For app/public/terrain/<dem>.json/.bin, -tint.jpg, -sat.jpg and -water.png it writes
-app/public/terrain/<dem>-thumb-{painted,relief,satellite}.jpg: a window around the battle's
+app/public/terrain/<dem>-thumb-{terrain,satellite}.jpg: a window around the battle's
 cities (the river between them in view), at 2x the on-screen size.
 """
 
@@ -70,12 +70,11 @@ def build(name, cities):
     cx = float(np.mean([c[0] for c in cities])) if cities else 0.0
     cz = float(np.mean([c[1] for c in cities])) if cities else 0.0
     f = window(meta, cx, cz)
-    fr = window(meta, cx, cz, RELIEF_SPAN)  # relief: wide enough to take in the hills
+    fr = window(meta, cx, cz, RELIEF_SPAN)  # terrain: wide enough to take in the hills
 
     hs = hillshade(m, meta['cell'] * 100, exag=6.0)
     hs = np.clip((hs - np.percentile(hs, 1)) / (np.percentile(hs, 99) - np.percentile(hs, 1) + 1e-6), 0, 1)
     shade_at = lambda fw: np.asarray(crop(to_img(hs), fw), dtype=np.float32)[..., None] / 255.0
-    shade = shade_at(f)
     rel = m - np.percentile(m, 2)
     relc = np.asarray(crop(Image.fromarray(rel.astype(np.float32)), fr), dtype=np.float32)[..., None]
 
@@ -85,25 +84,18 @@ def build(name, cities):
             return 0.0
         w = np.asarray(crop(Image.open(wpath).convert('L'), fw), dtype=np.float32)[..., None] / 255.0
         return np.clip((w - 0.4) / 0.2, 0, 1)
-    water = water_at(f)
     lerp = lambda a, b, t: a + (b - a) * t
     sm = lambda e0, e1, x: np.clip((x - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / (e1 - e0), 0, 1))
     out = {}
 
-    # painted: the land-cover colour map under a gentle hillshade, period-map water
+    # terrain: the land-cover colours with height tints and a north-west hillshade (as World.tsx draws it)
     tint_img = Image.open(os.path.join(TER, name + '-tint.jpg')).convert('RGB').filter(ImageFilter.GaussianBlur(1.2))
-    tint = np.asarray(crop(tint_img, f), dtype=np.float32) / 255.0
-    painted = np.clip((tint - 0.5) * 1.25 + 0.5, 0, 1) * (0.7 + 0.45 * shade)
-    painted = lerp(painted, np.array([0.36, 0.62, 0.69]), water * 0.9)
-    out['painted'] = painted
-
-    # relief: hypsometric tints under a strong north-west hillshade (matches World.tsx layer 1)
-    hyp = lerp(np.array([0.055, 0.17, 0.035]), np.array([0.20, 0.30, 0.06]), sm(5, 60, relc))
-    hyp = lerp(hyp, np.array([0.34, 0.27, 0.14]), sm(60, 180, relc))
-    hyp = lerp(hyp, np.array([0.50, 0.47, 0.42]), sm(180, 380, relc))
-    relief = hyp * (0.45 + 2.6 * shade_at(fr))
-    relief = lerp(relief, np.array([0.11, 0.31, 0.43]), water_at(fr) * 0.9)
-    out['relief'] = relief
+    tint = np.asarray(crop(tint_img, fr), dtype=np.float32) / 255.0
+    lum = tint.mean(-1, keepdims=True)
+    hyp = lerp(np.array([0.62, 1.12, 0.40]), np.array([1.05, 1.02, 0.62]), sm(60, 190, relc))
+    ter = lerp(tint * np.array([0.9, 1.05, 0.8]), lum * hyp, sm(20, 70, relc) * 0.5)
+    ter = np.clip((ter - 0.5) * 1.2 + 0.5, 0, 1) * (0.45 + 0.85 * shade_at(fr))
+    out['terrain'] = lerp(ter, np.array([0.20, 0.42, 0.52]), water_at(fr) * 0.9)
 
     # satellite: the 2016 image as it is
     sat = os.path.join(TER, name + '-sat.jpg')

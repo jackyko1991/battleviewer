@@ -421,10 +421,10 @@
       "changes": "Reprojected to the battle map, atmospheric veil lifted, lightly colour-graded (tools/terrain/clean_imagery.py)"
     },
     {
-      "file": "app/public/terrain/xiangyang-thumb-painted.jpg",
+      "file": "app/public/terrain/xiangyang-thumb-terrain.jpg",
       "title": {
-        "zh": "襄樊底圖縮圖（彩繪）",
-        "en": "Xiangyang base-map thumbnail (painted)"
+        "zh": "襄樊底圖縮圖（地形）",
+        "en": "Xiangyang base-map thumbnail (terrain)"
       },
       "holder": {
         "zh": "EOX IT Services GmbH（Sentinel-2 cloudless 2016，含修改後的哥白尼 Sentinel 數據）",
@@ -432,21 +432,7 @@
       },
       "source": "https://s2maps.eu",
       "license": "CC BY 4.0",
-      "changes": "Rendered from xiangyang-tint.jpg by tools/terrain/build_layer_thumbs.py"
-    },
-    {
-      "file": "app/public/terrain/xiangyang-thumb-relief.jpg",
-      "title": {
-        "zh": "襄樊底圖縮圖（地勢）",
-        "en": "Xiangyang base-map thumbnail (relief)"
-      },
-      "holder": {
-        "zh": "© DLR e.V. 2010–2014 及 © Airbus Defence and Space GmbH 2014–2018，由歐盟哥白尼計劃（ESA）提供",
-        "en": "© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA"
-      },
-      "source": "https://registry.opendata.aws/copernicus-dem/",
-      "license": "Copernicus DEM GLO-30 licence (free use and redistribution with attribution)",
-      "changes": "Rendered from xiangyang.bin by tools/terrain/build_layer_thumbs.py"
+      "changes": "Rendered from xiangyang-tint.jpg and xiangyang.bin (Copernicus DEM GLO-30, ESA) by tools/terrain/build_layer_thumbs.py"
     },
     {
       "file": "app/public/terrain/xiangyang-thumb-satellite.jpg",
@@ -559,6 +545,258 @@
       "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
       "license": "CC0 1.0",
       "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py"
+    },
+    {
+      "file": "app/public/textures/ground/lush_diff.jpg",
+      "title": {
+        "zh": "Poly Haven〈草地〉",
+        "en": "Poly Haven, Grass Ground"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/grass_ground",
+      "license": "CC0",
+      "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/lush_nrm.jpg",
+      "title": {
+        "zh": "Poly Haven〈草地〉",
+        "en": "Poly Haven, Grass Ground"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/grass_ground",
+      "license": "CC0",
+      "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/lush_ha.jpg",
+      "title": {
+        "zh": "Poly Haven〈草地〉",
+        "en": "Poly Haven, Grass Ground"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/grass_ground",
+      "license": "CC0",
+      "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/dry_diff.jpg",
+      "title": {
+        "zh": "乾草地（AI 生成紋理）",
+        "en": "Dry grass (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/dry_nrm.jpg",
+      "title": {
+        "zh": "乾草地（AI 生成紋理）",
+        "en": "Dry grass (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/dry_ha.jpg",
+      "title": {
+        "zh": "乾草地（AI 生成紋理）",
+        "en": "Dry grass (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/forest_diff.jpg",
+      "title": {
+        "zh": "林地地面（AI 生成紋理）",
+        "en": "Forest floor (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/forest_nrm.jpg",
+      "title": {
+        "zh": "林地地面（AI 生成紋理）",
+        "en": "Forest floor (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/forest_ha.jpg",
+      "title": {
+        "zh": "林地地面（AI 生成紋理）",
+        "en": "Forest floor (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/mud_diff.jpg",
+      "title": {
+        "zh": "河岸淤泥（AI 生成紋理）",
+        "en": "River mud and silt (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/mud_nrm.jpg",
+      "title": {
+        "zh": "河岸淤泥（AI 生成紋理）",
+        "en": "River mud and silt (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/mud_ha.jpg",
+      "title": {
+        "zh": "河岸淤泥（AI 生成紋理）",
+        "en": "River mud and silt (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/earth_diff.jpg",
+      "title": {
+        "zh": "裸土（AI 生成紋理）",
+        "en": "Bare earth (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/earth_nrm.jpg",
+      "title": {
+        "zh": "裸土（AI 生成紋理）",
+        "en": "Bare earth (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/earth_ha.jpg",
+      "title": {
+        "zh": "裸土（AI 生成紋理）",
+        "en": "Bare earth (AI-generated texture)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0, 4-bit, mflux) from the catalog prompt, seed 1; made seamless by pipeline/ai/texture.py; maps derived by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/cliff_diff.jpg",
+      "title": {
+        "zh": "Poly Haven〈岩土地面〉",
+        "en": "Poly Haven, Aerial Ground Rock"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/aerial_ground_rock",
+      "license": "CC0",
+      "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/cliff_nrm.jpg",
+      "title": {
+        "zh": "Poly Haven〈岩土地面〉",
+        "en": "Poly Haven, Aerial Ground Rock"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/aerial_ground_rock",
+      "license": "CC0",
+      "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
+    },
+    {
+      "file": "app/public/textures/ground/cliff_ha.jpg",
+      "title": {
+        "zh": "Poly Haven〈岩土地面〉",
+        "en": "Poly Haven, Aerial Ground Rock"
+      },
+      "holder": {
+        "zh": "Poly Haven",
+        "en": "Poly Haven"
+      },
+      "source": "https://polyhaven.com/a/aerial_ground_rock",
+      "license": "CC0",
+      "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
     }
   ]
 }

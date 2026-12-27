@@ -26,6 +26,8 @@ assets = { cmd = "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-
 dem = { cmd = "python -I tools/terrain/build_battle_dem.py", description = "Build battle heightmaps from Copernicus GLO-30 (needs data/raw/dem)" }
 imagery = { cmd = "python -I tools/terrain/build_battle_imagery.py", description = "Fetch Sentinel-2 cloudless 2016 imagery (EOX, CC BY 4.0) and warp it onto the battle terrain" }
 imagery-clean = { cmd = "python -I tools/terrain/clean_imagery.py", description = "Trace the battle imagery into land cover, a soft colour map and water colour for the app" }
+flow = { cmd = "python -I tools/terrain/build_flow.py", description = "Solve the river current (potential flow) on the traced river" }
+flow-test = { cmd = "python -I tools/terrain/test_flow.py", description = "Check the river current: downstream everywhere, both sides of every island" }
 theatre = { cmd = "python -I tools/map/build_theatre_relief.py", description = "Build high-resolution strategic relief from Terrain Tiles (needs data/raw/terrain)" }
 basemap = { cmd = "python -I tools/map/build_basemap.py", description = "Build map relief + rivers from Natural Earth (needs data/raw/naturalearth)" }
 install = { cmd = "npm install", cwd = "app" }
@@ -33,6 +35,7 @@ dev = { cmd = "npm run dev", cwd = "app", depends-on = ["install"] }
 build = { cmd = "npm run build", cwd = "app", depends-on = ["install"] }
 test = { cmd = "npm test", cwd = "app", depends-on = ["install"] }
 preview = { cmd = "npm run preview", cwd = "app" }
+ground-textures = { cmd = "python -I tools/textures/build_ground.py", description = "Pack the six ground materials (colour, normal, roughness, height, occlusion) for the terrain shader" }
 wall-texture = { cmd = "python -I tools/textures/derive_wall_texture.py", description = "City-wall stone texture in the gate tower model's stone colours" }
 layer-thumbs = { cmd = "python -I tools/terrain/build_layer_thumbs.py", description = "Render the base-map switcher thumbnails from each battle's terrain data" }
 ai-concept = { cmd = "python -I pipeline/ai/generate.py concept", description = "Concept image for an assets-src/ai/catalog.json entry (FLUX.1-schnell Space)" }

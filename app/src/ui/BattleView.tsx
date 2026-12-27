@@ -13,7 +13,9 @@ import { Arrows } from '../scene/Arrows'
 import { Counters } from '../scene/Counters'
 import { Countryside } from '../scene/Vegetation'
 import { useTacticalOverlay } from '../scene/tactical'
-import { Forest, Structures, SUN_POSITION, Terrain } from '../scene/World'
+import { Forest, Structures, Terrain } from '../scene/World'
+import { SKY_HORIZON, SKY_ZENITH, SUN_POSITION } from '../scene/sky'
+import { DevViews } from '../scene/DevViews'
 import { PostFX } from '../scene/PostFX'
 import { ShadowFollow, SkyDome } from '../scene/Atmosphere'
 import { themes, themeVars } from '../themes'
@@ -118,8 +120,8 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
       >
         <color attach="background" args={[paper]} />
         {/* aerial perspective: distant hills fade into a warm horizon haze, under a sky gradient */}
-        {battle.terrain.dem ? <fogExp2 attach="fog" args={['#dcd3bd', 0.0021]} /> : <fog attach="fog" args={['#e6d9bc', 120, 360]} />}
-        {battle.terrain.dem && <SkyDome horizon="#dcd3bd" zenith="#93aac0" />}
+        {battle.terrain.dem ? <fogExp2 attach="fog" args={[SKY_HORIZON, 0.0021]} /> : <fog attach="fog" args={['#e6d9bc', 120, 360]} />}
+        {battle.terrain.dem && <SkyDome horizon={SKY_HORIZON} zenith={SKY_ZENITH} />}
         <hemisphereLight args={['#fff3dc', '#8a7b5c', battle.terrain.dem ? 0.7 : 1.0]} />
         {/* golden-hour sun (~28° elevation); with a DEM its shadow frustum follows the camera (ShadowFollow) */}
         <directionalLight
@@ -153,6 +155,7 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
             {showTactical && <Arrows battle={battle} height={height} phase={phase} />}
             {showLabels && <Counters battle={battle} height={height} phase={phase} />}
             {showSupply && <Supply battle={battle} height={height} phase={phase} />}
+            {import.meta.env.DEV && <DevViews height={height} />}
             <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 2.5 : 8} />
           </>
         )}
@@ -357,11 +360,11 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
   )
 }
 
-/** Map layers, like a web map's switcher: the ground (painted / relief / today) and the overlays. */
+/** Map layers, like a web map's switcher: the ground (terrain / today) and the overlays. */
 function LayerPanel({ battle }: { battle: Battle }) {
   const { t } = useT()
   const v = useViewer()
-  const bases: BaseMap[] = battle.terrain.imagery ? ['painted', 'relief', 'satellite'] : []
+  const bases: BaseMap[] = battle.terrain.imagery ? ['terrain', 'satellite'] : []
   const toggles = [
     ['fronts', v.showTactical, v.toggleTactical],
     ['markers', v.showLabels, v.toggleLabels],

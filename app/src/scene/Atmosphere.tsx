@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, type RefObject } from 'react'
 import * as THREE from 'three'
-import { SUN_POSITION } from './World'
+import { SUN_POSITION } from './sky'
 
 /** A sky gradient on a large inverted sphere: warm haze at the horizon, cool blue overhead. */
 export function SkyDome({ horizon, zenith }: { horizon: string; zenith: string }) {

@@ -1,14 +1,16 @@
 import { Html } from '@react-three/drei'
-import { useFrame, type ThreeElements } from '@react-three/fiber'
+import { type ThreeElements } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 import { distToPolyline, fbm, RELIEF_X, riverPath, type HeightFn } from '../engine/terrain'
 import { hash } from '../engine/formation'
+import { groundTextures } from './groundTextures'
 import { pbr, worldBox } from './textures'
 import { roadField } from './roadField'
 import { ModelOr, useModelManifest, type Instance } from './InstancedModel'
+import { Water } from './Water'
 import { coverAt, useLandCover, useSatellite, type LandCover } from './landcover'
 import { groundPaint, tacticalLayers } from './tactical'
 import { HouseSet, pickKind, type HouseItem, type HouseKind } from './Houses'
@@ -17,9 +19,9 @@ import { BARBICAN_DEPTH, BARBICAN_GATE, BARBICAN_HALF, cityPlan, DETAIL_REAL as 
 import { useViewer } from '../state/store'
 
 /* ------------------------------------------------------------------ */
-/* Terrain: PBR splatting — grass and rock/earth sets (colour, normal,  */
-/* roughness) blended per vertex by slope, height and fBm; the old      */
-/* palette survives as a gentle hue tint                               */
+/* Terrain: a painted ground colour with six materials' detail and the  */
+/* relief drawn in (groundMaterial); the palette below colours battles   */
+/* without traced land cover                                            */
 /* ------------------------------------------------------------------ */
 
 const SAND = new THREE.Color('#8c7d63') // wet mud and silt on the river banks
@@ -36,14 +38,15 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
     // real relief: metres/100 × RELIEF_X, so the height bands scale with it
     const V = real ? 0.1 * RELIEF_X : 1 // vertical: band heights
     const S = real ? 0.9 : 1 // slope thresholds
-    const g = new THREE.PlaneGeometry(w, d, real ? 520 : 240, real ? 520 : 240)
-    g.rotateX(-Math.PI / 2)
+    // an even grid, with lines twice as close through the walled cities, whose moats and banks are narrow
+    const cities = real ? battle.structures.filter((s) => s.kind === 'city') : []
+    const step = real ? w / 520 : w / 240
+    const spans = (axis: 0 | 1) => cities.map((c): [number, number] => [c.pos[axis] - c.size[axis] / 2 - 4, c.pos[axis] + c.size[axis] / 2 + 4])
+    const g = gridGeometry(gridLines(w, step, spans(0)), gridLines(d, step, spans(1)), height, w, d)
     const pos = g.attributes.position
-    for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)))
     g.computeVertexNormals()
     const nrm = g.attributes.normal
     const colors = new Float32Array(pos.count * 3)
-    const splat = new Float32Array(pos.count) // 0 = grass set, 1 = rock/earth set
     const c = new THREE.Color()
     const white = new THREE.Color(1, 1, 1)
     const wl = battle.terrain.waterLevel
@@ -67,46 +70,33 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
       const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
       c.multiplyScalar(0.95 / Math.max(lum, 0.05)).lerp(white, 0.2)
       colors.set([c.r, c.g, c.b], i * 3)
-      const bank = rel < sandTop ? 0.9 : 0
-      const earth = rel >= sandTop && rel < 2.2 * V && n2 > 0.22 ? Math.min(1, (n2 - 0.22) * 3) * 0.55 : 0
-      splat[i] = Math.min(1, Math.max(bank, earth, THREE.MathUtils.smoothstep(slope, 0.1 * S, 0.28 * S)))
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    g.setAttribute('splat', new THREE.BufferAttribute(splat, 1))
     // cavity: how far a vertex sits below (+, valleys) or above (-, ridges) the mean of a ring of
     // neighbours ~150 m out; the painted relief darkens valleys and catches light on ridges
-    const seg = real ? 520 : 240
-    const row = seg + 1
     const cav = new Float32Array(pos.count)
-    const R = real ? 3 : 2
-    for (let j = 0; j < row; j++)
-      for (let i = 0; i < row; i++) {
-        let sum = 0
-        let n = 0
-        for (const [di, dj] of [[R, 0], [-R, 0], [0, R], [0, -R], [R, R], [-R, -R], [R, -R], [-R, R]]) {
-          const ii = i + di
-          const jj = j + dj
-          if (ii < 0 || jj < 0 || ii >= row || jj >= row) continue
-          sum += pos.getY(jj * row + ii)
-          n++
-        }
-        cav[j * row + i] = n ? sum / n - pos.getY(j * row + i) : 0
-      }
+    const R = real ? 1.5 : (2 * w) / 240
+    const ring = [[R, 0], [-R, 0], [0, R], [0, -R], [R, R], [-R, -R], [R, -R], [-R, R]]
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const z = pos.getZ(i)
+      let sum = 0
+      for (const [dx, dz] of ring) sum += height(THREE.MathUtils.clamp(x + dx, -w / 2, w / 2), THREE.MathUtils.clamp(z + dz, -d / 2, d / 2))
+      cav[i] = sum / ring.length - pos.getY(i)
+    }
     g.setAttribute('cavity', new THREE.BufferAttribute(cav, 1))
     return g
   }, [battle, height])
 
-  // world-space tiling: one texture repeat per ~2.6 units (260 m) with a DEM, a second, larger-scale sample hides the repeat.
-  // With traced land cover the colour comes from the satellite trace and the textures add only detail.
   const land = useLandCover(battle)
-  const material = useMemo(() => splatMaterial(battle.meta.mapSize[0] / (real ? 2.6 : 7), land ?? null, battle.terrain.waterLevel), [battle, real, land])
-  // base map: painted (0), shaded relief (1), modern satellite (2, loaded on first use)
+  const material = useMemo(() => groundMaterial(battle.meta.mapSize[0] / (real ? 1.7 : 7), land ?? null, battle.terrain.waterLevel), [battle, real, land])
+  // base map: our terrain (0) or the modern satellite image (1, loaded on first use)
   const baseMap = useViewer((s) => s.baseMap)
   const sat = useSatellite(battle, baseMap === 'satellite')
   useEffect(() => {
     const u = material.userData.layer as { uLayer: { value: number }; satMap: { value: THREE.Texture | null } }
     u.satMap.value = sat
-    u.uLayer.value = baseMap === 'relief' ? 1 : baseMap === 'satellite' && sat ? 2 : 0
+    u.uLayer.value = baseMap === 'satellite' && sat ? 1 : 0
   }, [material, baseMap, sat])
   if (land === undefined) return <Water battle={battle} height={height} /> // land cover still loading
   return (
@@ -117,17 +107,55 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
   )
 }
 
+/** Grid lines across a side of length `size`, `step` apart, half that inside `fine` spans. */
+function gridLines(size: number, step: number, fine: [number, number][]) {
+  const out: number[] = []
+  const n = Math.round(size / step)
+  for (let i = 0; i < n; i++) {
+    const v = -size / 2 + i * step
+    out.push(v)
+    if (fine.some(([a, b]) => v + step > a && v < b)) out.push(v + step / 2)
+  }
+  out.push(size / 2)
+  return out
+}
+
+/** The ground as a grid on the given lines, laid out as a turned PlaneGeometry (uv 0,1 at the north-west). */
+function gridGeometry(xs: number[], zs: number[], height: HeightFn, w: number, d: number) {
+  const nx = xs.length
+  const nz = zs.length
+  const pos = new Float32Array(nx * nz * 3)
+  const uv = new Float32Array(nx * nz * 2)
+  const index = new Uint32Array((nx - 1) * (nz - 1) * 6)
+  let k = 0
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const v = j * nx + i
+      pos.set([xs[i], height(xs[i], zs[j]), zs[j]], v * 3)
+      uv.set([xs[i] / w + 0.5, 0.5 - zs[j] / d], v * 2)
+      if (i < nx - 1 && j < nz - 1) {
+        index.set([v, v + nx, v + 1, v + nx, v + nx + 1, v + 1], k)
+        k += 6
+      }
+    }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setIndex(new THREE.BufferAttribute(index, 1))
+  g.computeVertexNormals()
+  return g
+}
+
 /**
- * Standard material whose map/normal/roughness lookups blend two PBR sets by a `splat` attribute.
- * With `land` (traced satellite cover) the ground colour is the trace's tint map, and the PBR
- * textures contribute only their brightness detail (normalised by their mean), so fields, woods
- * and banks keep the real landscape's colours while reading as textured ground up close.
+ * The ground: a painted colour, placed by the traced satellite cover (crops, grass, woods, banks, bare
+ * slopes), with the detail of the two strongest of six ground materials at each spot (groundTextures.ts).
+ * The higher of the two shows through at a seam (gravel over grass, not a smear of both), and the detail
+ * fades out with distance, where it would only show as a repeating grid.
  */
-function splatMaterial(repeat: number, land: LandCover | null, waterLevel: number) {
-  const grass = pbr('grass_ground', repeat)
-  const rock = pbr('aerial_ground_rock', repeat)
-  const m = new THREE.MeshStandardMaterial({ vertexColors: !land, ...grass, roughness: 1, metalness: 0 })
-  m.normalScale.set(0.9, 0.9)
+function groundMaterial(repeat: number, land: LandCover | null, waterLevel: number) {
+  const base = pbr('grass_ground', repeat) // its maps only switch on the uv and tangent-frame code
+  const tex = groundTextures()
+  const m = new THREE.MeshStandardMaterial({ vertexColors: !land, map: base.map, normalMap: base.normalMap, roughnessMap: base.roughnessMap, roughness: 1, metalness: 0 })
   if (land) m.defines = { ...m.defines, USE_LAND: '' } // keep STANDARD
   // live uniforms (shared objects, so the compiled shader sees later changes)
   const layer = { uLayer: { value: 0 }, satMap: { value: null as THREE.Texture | null } }
@@ -140,8 +168,9 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
     sh.uniforms.linesMap = { value: tac.lines.tex }
     sh.uniforms.paintMap = { value: groundPaint().tex }
     sh.uniforms.uWl = { value: waterLevel }
-    sh.uniforms.rockMap = { value: rock.map }
-    sh.uniforms.rockNormal = { value: rock.normalMap }
+    sh.uniforms.groundColour = tex.colour
+    sh.uniforms.groundSurface = tex.surface
+    sh.uniforms.groundMean = tex.mean
     sh.uniforms.tintMap = { value: land?.tint ?? null }
     sh.uniforms.coverMap = { value: land?.cover ?? null }
     sh.uniforms.uLandHalf = { value: land?.half ?? 1 }
@@ -151,22 +180,27 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
     sh.uniforms.roadFieldTex = { value: rfield.tex }
     sh.uniforms.uMapHalf = rfield.half
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float splat;\nattribute float cavity;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;\nuniform float uLandHalf;\nuniform float uWl;')
+      .replace('#include <common>', '#include <common>\nattribute float cavity;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;\nuniform float uLandHalf;\nuniform float uWl;')
       // land uv: x east, z south; the image's row 0 (north, -z) is at v = 1. (The terrain mesh sits at the origin.)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvCav = cavity;\nvRel = position.y - uWl;\nvWN = normal;\nvLandUv = vec2((position.x + uLandHalf) / (2.0 * uLandHalf), 1.0 - (position.z + uLandHalf) / (2.0 * uLandHalf));')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCav = cavity;\nvRel = position.y - uWl;\nvWN = normal;\nvLandUv = vec2((position.x + uLandHalf) / (2.0 * uLandHalf), 1.0 - (position.z + uLandHalf) / (2.0 * uLandHalf));')
     // the chunks below are still #include lines at this point: expand them so their code can be patched
     for (const c of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps'] as const)
       sh.fragmentShader = sh.fragmentShader.replace(`#include <${c}>`, THREE.ShaderChunk[c])
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNormal;\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform sampler2D roadFieldTex;\nuniform float uMapHalf;\nuniform float uLandHalf;\nuniform float uLayer;\nvarying float vSplat;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray groundColour;\nuniform highp sampler2DArray groundSurface;\nuniform vec3 groundMean[6];\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform sampler2D roadFieldTex;\nuniform float uMapHalf;\nuniform float uLandHalf;\nuniform float uLayer;\nuniform float uWl;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
       .replace(
         '#include <map_pars_fragment>',
         `#include <map_pars_fragment>
-        // anti-tiling: each set is read at its own scale and at a rotated, ~3.4x larger scale, and the two
-        // are blended by a slow sine field, so no repeat lines up across the map
+        // detail of one material: its own scale and a rotated, ~3.4x larger one, blended by a slow sine
+        // field so no repeat lines up. The gradients are taken once, outside any branch
         vec2 farUv(vec2 uv) { return mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.29 + vec2(0.37, 0.11); }
-        float macroMix(vec2 uv) { return 0.5 + 0.35 * sin(uv.x * 0.41 + 1.3 * sin(uv.y * 0.23)) * sin(uv.y * 0.37 + 0.7); }
-        vec4 tex2(sampler2D t, vec2 uv) { return mix(texture2D(t, uv), texture2D(t, farUv(uv)), macroMix(uv)); }
+        float macroMix(vec2 uv) { return 0.4 + 0.35 * sin(uv.x * 0.41 + 1.3 * sin(uv.y * 0.23)) * sin(uv.y * 0.37 + 0.7); }
+        vec4 layer2(sampler2DArray t, vec2 uv, float k, vec2 dx, vec2 dy) {
+          vec2 fx = mat2(0.8, -0.6, 0.6, 0.8) * dx * 0.29, fy = mat2(0.8, -0.6, 0.6, 0.8) * dy * 0.29;
+          return mix(textureGrad(t, vec3(uv, k), dx, dy), textureGrad(t, vec3(farUv(uv), k), fx, fy), macroMix(uv));
+        }
+        vec4 gSurf = vec4(0.5, 0.5, 0.92, 1.0); // blended normal xy, roughness, occlusion
+        float gFade = 1.0;                      // detail strength: 1 close up, 0 far away
         float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vnoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -176,31 +210,94 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
       )
       .replace(
         'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
-        `vec4 sampledDiffuseColor = mix( tex2( map, vMapUv ), tex2( rockMap, vMapUv ), vSplat );
+        `vec4 sampledDiffuseColor = vec4(1.0);
+        vec2 gdx = dFdx(vMapUv), gdy = dFdy(vMapUv);
+        // texels per pixel: the detail goes once a repeat covers only a few dozen pixels
+        gFade = 1.0 - smoothstep(0.012, 0.05, max(length(gdx), length(gdy)));
+        vec3 gwn = normalize(vWN);
+        float slope = 1.0 - gwn.y;
+        // weights: 0 lush grass, 1 dry grass and stubble, 2 forest floor, 3 river mud, 4 bare earth, 5 cliff
+        float gw[6];
+        float wood = 0.0, bank = 0.0;
+        vec2 cwp = (vLandUv * 2.0 - 1.0) * uLandHalf;
+        float patchN = vnoise(cwp * 0.55 + 31.0) * 0.6 + vnoise(cwp * 1.7 - 12.0) * 0.4;
+        float steepRock = smoothstep(0.30, 0.50, slope + (patchN - 0.5) * 0.16);
         #ifdef USE_LAND
-          // the textures' mean linear luminance: grass 0.122, rock 0.158 (measured from the 1k diffuse maps)
-          float detail = clamp(dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / mix(0.122, 0.158, vSplat), 0.35, 2.0);
           vec3 cover = texture2D(coverMap, vLandUv).rgb;
           vec3 tint = texture2D(tintMap, vLandUv).rgb;
-          // our own ground palette (linear), placed by the traced cover: crops -> lush grass by greenness,
-          // forest floor under woods, earth on steep ground; the satellite adds only patchwork brightness
-          // and a light hue nudge, so the ground reads as material, not as a photo
-          const vec3 CROP = vec3(0.366, 0.347, 0.091);   // #a39f55 ripening crops
-          const vec3 GRASS = vec3(0.156, 0.262, 0.042);  // #6e8c3a lush grass
-          const vec3 EARTH = vec3(0.258, 0.165, 0.080);  // #8b7150 earth
-          const vec3 WOODS = vec3(0.048, 0.085, 0.021);  // #3e5228 forest floor
-          vec3 ground = mix(CROP, GRASS, smoothstep(0.25, 0.85, cover.g));
-          // the hills (岘山, 鹿門山 ...) are wooded to the top, as on today's imagery: a dense canopy of oak
-          // and pine, dark green mottled with brown, also where the traced cover is thin (quarried today)
+          // the hills (岘山, 鹿門山 ...) are wooded to the top, as on today's imagery, also where the
+          // traced cover is thin (quarried today)
           float hillWood = smoothstep(35.0, 110.0, vRel * 33.3) * (1.0 - smoothstep(0.3, 0.6, cover.b));
-          float wood = max(smoothstep(0.1, 0.7, cover.r), hillWood);
-          vec2 cwp = (vLandUv * 2.0 - 1.0) * uLandHalf;
-          float cn = vnoise(cwp * 2.3) * 0.6 + vnoise(cwp * 7.1) * 0.4; // crowns and stands
-          vec3 canopy = mix(WOODS, vec3(0.06, 0.058, 0.028), smoothstep(0.5, 0.85, vnoise(cwp * 0.9 + 3.7))) * (0.75 + 0.5 * cn);
-          ground = mix(ground, canopy, wood);
-          ground = mix(ground, EARTH, vSplat * 0.35 * (1.0 - wood));
+          wood = max(smoothstep(0.1, 0.7, cover.r), hillWood) * (1.0 - 0.6 * steepRock);
+          // silt under the water (it shows through the shallows) and a ragged wet band above it
+          float edgeN = (vnoise(cwp * 1.9 + 9.0) - 0.5) * 0.05 + (vnoise(cwp * 7.0 + 3.0) - 0.5) * 0.025;
+          bank = (1.0 - smoothstep(0.02, 0.13, vRel + edgeN)) * smoothstep(0.05, 0.4, cover.b);
+          float dryness = 1.0 - smoothstep(0.25, 0.85, cover.g + (patchN - 0.5) * 0.5);
+        #else
+          float dryness = smoothstep(0.35, 0.65, patchN);
+        #endif
+        float bare = smoothstep(0.66, 0.8, patchN) * 0.8;
+        gw[3] = bank;
+        gw[5] = (1.0 - bank) * steepRock;
+        gw[2] = (1.0 - bank - gw[5]) * wood;
+        float open = max(1.0 - gw[3] - gw[5] - gw[2], 0.0);
+        gw[4] = open * bare;
+        gw[1] = (open - gw[4]) * dryness;
+        gw[0] = open - gw[4] - gw[1];
+        int i1 = 0, i2 = 1;
+        if (gw[1] > gw[0]) { i1 = 1; i2 = 0; }
+        for (int i = 2; i < 6; i++) {
+          if (gw[i] > gw[i1]) { i2 = i1; i1 = i; } else if (gw[i] > gw[i2]) i2 = i;
+        }
+        // repeats per map unit differ: litter and straw are pictured close up, rock from the air
+        float gScale[6];
+        gScale[0] = 1.7; gScale[1] = 3.7; gScale[2] = 4.3; gScale[3] = 2.3; gScale[4] = 2.9; gScale[5] = 1.0;
+        gFade = 1.0 - smoothstep(0.012, 0.05, max(length(gdx), length(gdy)) * mix(1.0, gScale[i1], 0.5));
+        float g1 = gw[i1] / max(gw[i1] + gw[i2], 1e-3);
+        vec4 c1 = layer2(groundColour, vMapUv * gScale[i1], float(i1), gdx * gScale[i1], gdy * gScale[i1]);
+        vec4 s1 = layer2(groundSurface, vMapUv * gScale[i1], float(i1), gdx * gScale[i1], gdy * gScale[i1]);
+        vec3 r1 = c1.rgb / groundMean[i1], r2 = r1;
+        gSurf = s1;
+        float gb = 1.0; // share of the first material
+        if (g1 < 0.98) {
+          vec4 c2 = layer2(groundColour, vMapUv * gScale[i2], float(i2), gdx * gScale[i2], gdy * gScale[i2]);
+          vec4 s2 = layer2(groundSurface, vMapUv * gScale[i2], float(i2), gdx * gScale[i2], gdy * gScale[i2]);
+          r2 = c2.rgb / groundMean[i2];
+          // height blend: the higher surface wins near the seam; far away it is a plain mix
+          float h1 = g1 + (c1.a - 0.5) * 0.9 * gFade, h2 = 1.0 - g1 + (c2.a - 0.5) * 0.9 * gFade;
+          float top = max(h1, h2) - mix(0.6, 0.18, gFade);
+          float b1 = max(h1 - top, 0.0), b2 = max(h2 - top, 0.0);
+          gb = b1 / (b1 + b2);
+          gSurf = mix(s2, s1, gb);
+        }
+        gSurf = mix(vec4(0.502, 0.502, 0.93, 1.0), gSurf, vec4(vec3(gFade), gFade));
+        // the textures' own variation round their mean colour
+        vec3 detail3 = mix(vec3(1.0), clamp(mix(r2, r1, gb), 0.25, 2.4), 0.12 + 0.55 * gFade);
+        float detail = dot(detail3, vec3(0.2126, 0.7152, 0.0722));
+        #ifndef USE_LAND
+          sampledDiffuseColor.rgb = groundMean[i1] * detail3 * gSurf.a;
+        #else
+          // the painted palette (linear): the satellite adds only patchwork brightness and a light hue nudge
+          float cn = vnoise(cwp * 2.3) * 0.6 + vnoise(cwp * 7.1) * 0.4; // crowns and stands of trees
+          vec3 pal[6];
+          pal[0] = vec3(0.080, 0.112, 0.022);
+          pal[1] = vec3(0.205, 0.205, 0.055);
+          pal[2] = mix(vec3(0.036, 0.066, 0.018), vec3(0.062, 0.070, 0.026), smoothstep(0.5, 0.85, vnoise(cwp * 0.9 + 3.7))) * (0.75 + 0.5 * cn);
+          pal[3] = mix(vec3(0.066, 0.056, 0.036), vec3(0.185, 0.155, 0.100), smoothstep(0.0, 0.085, vRel + edgeN));
+          pal[4] = vec3(0.174, 0.138, 0.084);
+          pal[5] = vec3(0.112, 0.108, 0.092);
+          vec3 ground = mix(pal[i2], pal[i1], gb);
           float patchwork = clamp(dot(tint, vec3(0.2126, 0.7152, 0.0722)) / 0.17, 0.7, 1.35);
-          ground = mix(ground * mix(patchwork, 1.0, wood * 0.6), tint, 0.15 * (1.0 - wood)); // the 2016 winter browns would redden the dark canopy
+          float flatOpen = gw[0] + gw[1] + gw[4];
+          ground = mix(ground * mix(1.0, patchwork, flatOpen), tint, 0.12 * flatOpen);
+          // slow drifts over kilometres: brightness, and damp greener or drier yellower ground
+          float drift = vnoise(cwp * 0.05 + 8.0) * 0.6 + vnoise(cwp * 0.17 - 3.0) * 0.4;
+          ground *= 0.86 + 0.28 * drift;
+          // broad patches of lusher and drier growth, a few hundred metres across: the fine grain is quiet,
+          // so these carry the variety of the open ground
+          float patches = smoothstep(0.38, 0.68, vnoise(cwp * 0.32 + 17.0) * 0.6 + vnoise(cwp * 0.8 - 6.0) * 0.4);
+          ground *= mix(vec3(1.0), mix(vec3(0.72, 0.90, 0.78), vec3(1.22, 1.12, 0.88), patches), 0.75 * flatOpen);
+          ground *= mix(vec3(0.92, 1.03, 0.92), vec3(1.08, 1.0, 0.92), vnoise(cwp * 0.035 + 40.0));
           // farmland: the open, flat crop ground is cut into plots squared to the nearest road (the road
           // field), beyond a grass verge, each a rice paddy, a millet field or vegetable beds, with darker
           // earth dikes (田埂) between
@@ -319,7 +416,7 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
             float farm = (1.0 - smoothstep(0.05 + 0.1 * mn, 0.35 + 0.15 * mn, wood)) * (1.0 - smoothstep(0.02 + 0.03 * mn, 0.1 + 0.06 * mn, 1.0 - normalize(vWN).y)) * (1.0 - smoothstep(0.15, 0.4, cover.b));
             farm *= smoothstep(0.15, 0.4, max(cover.g, 0.3)) * (uLayer < 0.5 ? 1.0 : 0.0);
             farm *= smoothstep(0.16 + 0.15 * mn, 0.45 + 0.25 * mn, rd); // the verge along the road stays grass
-            farm *= whole;
+            farm *= whole * (1.0 - bank);
             float gLum = dot(ground, vec3(0.2126, 0.7152, 0.0722));
             vec3 fieldCol = mix(ground * clamp(dot(ft, vec3(0.2126, 0.7152, 0.0722)), 0.4, 1.8), ft * gLum, 0.45);
             // macro variation over many fields at once: brightness, damp low ground (darker, greener) and
@@ -332,41 +429,36 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
             ground = mix(ground, ground * vec3(0.7, 0.64, 0.52), dike * farm * 0.45);
             ground = mix(ground, ground * vec3(0.42, 0.52, 0.3), hedge * farm * 0.8); // dark green: relative, the ground is already dark in linear
           }
-          // painted-map contrast: higher ground turns grey-brown (bare ridges, scrub), colours a touch richer
+          // the lie of the land, as on an illustrated relief map: height tints (green lowland, tan and grey
+          // heights) under a north-west hillshade. Strong from high up, where it draws the hills; light
+          // close to the ground, where the sun does that work
           float relM = vRel * 33.3; // metres above the river (relief is exaggerated x3)
-          ground = mix(ground, vec3(0.20, 0.165, 0.115), smoothstep(70.0, 200.0, relM) * 0.25 * (1.0 - 0.8 * wood));
+          float aloft = smoothstep(6.0, 70.0, cameraPosition.y - uWl);
           float gl = dot(ground, vec3(0.2126, 0.7152, 0.0722));
-          ground = max(mix(vec3(gl), ground, 1.35), 0.0);
-          // painted relief (as on an illustrated campaign map): on sloping ground, sunlit faces turn
-          // warm yellow-green and shaded faces cool blue-green; valleys sink, ridges catch the light
-          vec3 wn = normalize(vWN);
-          float hs = dot(wn, normalize(vec3(-1.0, 1.3, -1.0)));
-          float steep = smoothstep(0.015, 0.2, 1.0 - wn.y);
-          vec3 lit = ground * mix(vec3(1.32, 1.24, 0.82), vec3(1.1, 1.18, 0.95), wood); // woods keep their green in the sun
-          vec3 shd = ground * vec3(0.4, 0.6, 0.58);
-          ground = mix(ground, mix(shd, lit, smoothstep(0.3, 0.97, hs)), steep * 0.85);
-          ground *= clamp(1.0 - vCav * 0.55, 0.55, 1.3);
-          float det = 0.9;
-          if (uLayer > 0.5 && uLayer < 1.5) {
-            // shaded relief: hypsometric tints (deep green lowland -> yellow-green -> tan -> grey rock)
-            // under a strong north-west hillshade, like a printed relief map
-            vec3 hyp = mix(vec3(0.055, 0.17, 0.035), vec3(0.20, 0.30, 0.06), smoothstep(5.0, 60.0, relM));
-            hyp = mix(hyp, vec3(0.34, 0.27, 0.14), smoothstep(60.0, 180.0, relM));
-            hyp = mix(hyp, vec3(0.50, 0.47, 0.42), smoothstep(180.0, 380.0, relM));
-            float shade = clamp(0.3 + 1.05 * dot(normalize(vWN), normalize(vec3(-1.0, 1.25, -1.0))), 0.22, 1.45);
-            ground = hyp * shade;
-            det = 0.3;
-          } else if (uLayer > 1.5) {
+          vec3 hyp = mix(vec3(0.62, 1.12, 0.40), vec3(1.05, 1.02, 0.62), smoothstep(60.0, 190.0, relM));
+          hyp = mix(hyp, vec3(1.06, 0.99, 0.88), smoothstep(190.0, 380.0, relM));
+          ground = mix(ground, gl * hyp, smoothstep(20.0, 70.0, relM) * mix(0.15, 0.45, aloft));
+          ground *= 1.0 + smoothstep(90.0, 330.0, relM) * mix(0.15, 0.7, aloft);
+          float steep = smoothstep(0.004, 0.12, slope);
+          float hs = dot(gwn, normalize(vec3(-1.0, 1.25, -1.0)));
+          float shade = mix(1.0, clamp(0.34 + 0.95 * hs, 0.3, 1.3), steep * mix(0.35, 0.85, aloft));
+          ground *= shade * mix(vec3(0.86, 0.98, 1.10), vec3(1.06, 1.02, 0.92), smoothstep(0.5, 1.15, shade));
+          ground *= clamp(1.0 - vCav * mix(0.3, 0.6, aloft), 0.6, 1.3); // valleys sink, ridges catch the light
+          float det = 1.0;
+          if (uLayer > 0.5) {
             ground = texture2D(satMap, vLandUv).rgb; // today: the 2016 image as it is
             det = 0.25;
           }
           // lanes and tracks of the countryside (Vegetation.tsx), not on the modern satellite view
           vec4 pa = texture2D(paintMap, vLandUv);
-          if (uLayer < 1.5) ground = mix(ground, pa.rgb * mix(1.0, detail, 0.5), pa.a);
+          if (uLayer < 0.5) ground = mix(ground, pa.rgb * mix(1.0, detail, 0.5), pa.a);
           // operations map: faction zones tint the ground (still lit, so the relief reads through)
           vec4 zo = texture2D(zonesMap, vLandUv);
-          ground = mix(ground, zo.rgb * 0.85, zo.a);
-          sampledDiffuseColor.rgb = ground * mix(1.0, detail, det);
+          // by hue only, at the ground's own brightness: a plain mix turned dark woods orange under red
+          vec3 zHue = zo.rgb / max(dot(zo.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+          // and mostly from high up: near the ground the land keeps its own colours, the borders still show
+          ground = mix(ground, min(zHue, vec3(1.9)) * dot(ground, vec3(0.2126, 0.7152, 0.0722)), zo.a * mix(0.12, 0.8, aloft));
+          sampledDiffuseColor.rgb = ground * mix(vec3(1.0), detail3, det) * mix(1.0, gSurf.a, det * 0.8);
         #endif`,
       )
       .replace(
@@ -380,251 +472,14 @@ function splatMaterial(repeat: number, land: LandCover | null, waterLevel: numbe
       )
       .replace(
         'vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );',
-        // rock shares the grass roughness map (a texture unit is kept for the road field)
-        'vec4 texelRoughness = tex2( roughnessMap, vRoughnessMapUv ) * mix( 1.0, 1.08, vSplat );',
+        'vec4 texelRoughness = vec4( gSurf.b );',
       )
       .replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-        'vec3 mapN = mix( tex2( normalMap, vNormalMapUv ).xyz, tex2( rockNormal, vNormalMapUv ).xyz, vSplat ) * 2.0 - 1.0;',
+        'vec3 mapN = vec3( gSurf.rg * 2.0 - 1.0, 0.0 );\nmapN.z = sqrt( max( 1.0 - dot( mapN.xy, mapN.xy ), 0.05 ) );',
       )
   }
   return m
-}
-
-/* ------------------------------------------------------------------ */
-/* Water: low roughness, sky reflections, drifting ripple normals       */
-/* ------------------------------------------------------------------ */
-
-/** Sun direction shared by the key light and the water's specular glint (see BattleView). */
-export const SUN_POSITION: [number, number, number] = [-130, 98, 130] // ~28° golden-hour elevation
-
-const WATER_VERT = /* glsl */ `
-#include <common>
-#include <fog_pars_vertex>
-#include <logdepthbuf_pars_vertex>
-varying vec3 vWorld;
-varying vec2 vMapUv;
-uniform vec2 uSize;
-void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz;
-  vMapUv = wp.xz / uSize + 0.5;
-  vec4 mvPosition = viewMatrix * wp;
-  gl_Position = projectionMatrix * mvPosition;
-  #include <logdepthbuf_vertex>
-  #include <fog_vertex>
-}`
-
-const WATER_FRAG = /* glsl */ `
-#include <common>
-#include <fog_pars_fragment>
-#include <logdepthbuf_pars_fragment>
-uniform float uTime;
-uniform sampler2D uRipple;
-uniform sampler2D uDepth;
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
-uniform vec3 uDeep;
-uniform vec3 uShallow;
-uniform vec3 uSkyHorizon;
-uniform vec3 uSkyZenith;
-uniform vec2 uFlow;
-uniform float uScale;   // ripple frequency (diorama: fine, dense ripples)
-uniform float uBump;    // ripple normal strength
-uniform float uReflect; // cap on sky reflection
-uniform float uGlint;   // sun glitter strength
-uniform float uFoam;
-uniform float uEdgeAlpha;
-uniform float uLines;   // painted-map wave lines following the shore
-uniform sampler2D uZones; // operations map (tactical.ts): faction tint
-uniform sampler2D uFronts; // and fronts / borders
-varying vec3 vWorld;
-varying vec2 vMapUv;
-
-vec4 ripple(vec2 p) { vec4 t = texture2D(uRipple, p); return vec4(t.xyz * 2.0 - 1.0, t.a); }
-
-void main() {
-  #include <logdepthbuf_fragment>
-  vec2 p = vWorld.xz;
-  // three octaves drifting downstream at different speeds and angles
-  vec4 a = ripple(p * uScale * 0.085 + uFlow * uTime * 0.020);
-  vec4 b = ripple(p * uScale * 0.19 + vec2(-uFlow.y, uFlow.x) * uTime * 0.013 + uFlow * uTime * 0.03);
-  vec4 c = ripple(p * uScale * 0.023 - uFlow * uTime * 0.006);
-  vec3 n = normalize(vec3((a.x * 0.3 + b.x * 0.2 + c.x * 0.45) * uBump, 1.0, (a.y * 0.3 + b.y * 0.2 + c.y * 0.45) * uBump));
-  float wave = a.w * 0.5 + b.w * 0.25 + c.w * 0.5; // 0..1.25
-
-  float depth = texture2D(uDepth, vMapUv).r; // 0 at the waterline .. 1 deep
-  vec3 V = normalize(cameraPosition - vWorld);
-  float NdV = max(dot(n, V), 0.0);
-  float fres = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
-
-  // body colour: lighter, siltier shallows; deeper water darker and greener
-  vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 0.85, depth));
-  body *= 0.82 + 0.3 * max(dot(n, uSunDir), 0.0);
-  body += uShallow * 0.18 * smoothstep(0.55, 1.0, wave); // light through crests
-
-  // sky reflection: horizon haze at grazing angles, zenith overhead
-  vec3 R = reflect(-V, n);
-  vec3 sky = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.55, R.y));
-  vec3 col = mix(body, sky, clamp(fres * 0.7, 0.0, uReflect));
-
-  // sun: a broad sheen plus tight glitter on the ripple facets
-  float sd = max(dot(R, uSunDir), 0.0);
-  col += uSunColor * (pow(sd, 60.0) * 0.35 + pow(sd, 900.0) * 6.0) * uGlint;
-
-  // foam: whitecaps on the highest crests, and a broken line along the shore
-  float crest = smoothstep(1.1, 1.24, wave + 0.08 * b.w) * 0.6;
-  float shore = (1.0 - smoothstep(0.0, 0.05, depth)) * smoothstep(0.5, 0.8, a.w + 0.3 * b.w) * smoothstep(0.0, 0.015, depth);
-  // map-painting style: two crisp white wave lines that follow the shore, breathing in and out
-  float l1c = 0.07 + 0.025 * sin(uTime * 0.7 + p.x * 0.21 + p.y * 0.17);
-  float l2c = 0.24 + 0.04 * sin(uTime * 0.45 - p.x * 0.13 + p.y * 0.19);
-  float l1 = smoothstep(l1c - 0.03, l1c, depth) * (1.0 - smoothstep(l1c, l1c + 0.03, depth));
-  float l2 = smoothstep(l2c - 0.035, l2c, depth) * (1.0 - smoothstep(l2c, l2c + 0.035, depth));
-  float lines = (l1 + l2 * 0.5) * smoothstep(0.2, 0.55, c.w + 0.45 * a.w) * uLines;
-  float foam = clamp(crest + shore * 0.7, 0.0, 1.0) * uFoam + lines;
-  col = mix(col, vec3(0.93, 0.93, 0.89), foam);
-
-  // operations map, carried across the water (canvas row 0 = north)
-  vec2 tuv = vec2(vMapUv.x, 1.0 - vMapUv.y);
-  vec4 zo = texture2D(uZones, tuv);
-  col = mix(col, zo.rgb * 0.85, zo.a * 0.25);
-  vec4 lo = texture2D(uFronts, tuv);
-  col = mix(col, lo.rgb, lo.a);
-
-  // soft shoreline: a little translucent at the edge so the muddy bank shows through
-  gl_FragColor = vec4(col, mix(uEdgeAlpha, 1.0, smoothstep(0.0, 0.35, depth)));
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  #include <fog_fragment>
-}`
-
-function Water({ battle, height }: { battle: Battle; height: HeightFn }) {
-  const [w, d] = battle.meta.mapSize
-  const { geo, mat } = useMemo(() => {
-    // depth below the waterline, sampled from the terrain, drives shallows and shore foam
-    const N = battle.terrain.dem ? 1024 : 512
-    const dd = new Uint8Array(N * N * 4)
-    const wl = battle.terrain.waterLevel
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        const x = ((i + 0.5) / N - 0.5) * w
-        const z = ((j + 0.5) / N - 0.5) * d
-        const v = Math.max(0, Math.min(1, (wl - height(x, z)) / (battle.terrain.dem ? 0.27 : 1.1)))
-        dd.set([v * 255, 0, 0, 255], (j * N + i) * 4)
-      }
-    const depthTex = new THREE.DataTexture(dd, N, N, THREE.RGBAFormat)
-    depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter
-    depthTex.needsUpdate = true
-    // flow direction: along the river's overall course
-    const r = battle.terrain.river
-    const flow = new THREE.Vector2(r[r.length - 1][0] - r[0][0], r[r.length - 1][1] - r[0][1]).normalize()
-    const dio = !!battle.terrain.dem
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: WATER_VERT,
-      fragmentShader: WATER_FRAG,
-      fog: true,
-      transparent: dio,
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        {
-          uTime: { value: 0 },
-          uRipple: { value: null },
-          uDepth: { value: null },
-          uSize: { value: new THREE.Vector2(w, d) },
-          uSunDir: { value: new THREE.Vector3(...SUN_POSITION).normalize() },
-          uSunColor: { value: new THREE.Color('#fff0d6') },
-          // with a DEM: a deep, slightly turbid teal-brown river, fine ripples, a clamped sky reflection
-          uDeep: { value: new THREE.Color(dio ? '#2a4448' : '#2f4a46') },
-          uShallow: { value: new THREE.Color(dio ? '#5b6a5a' : '#6a8073') },
-          uSkyHorizon: { value: new THREE.Color(dio ? '#b9b8a6' : '#c8ccbe') },
-          uSkyZenith: { value: new THREE.Color(dio ? '#7e959b' : '#8fa6ae') },
-          uFlow: { value: flow },
-          uScale: { value: dio ? 3 : 1 },
-          uBump: { value: dio ? 0.6 : 1 },
-          uReflect: { value: dio ? 0.3 : 0.55 },
-          uGlint: { value: dio ? 0.35 : 1 },
-          uFoam: { value: dio ? 0.35 : 1 },
-          uEdgeAlpha: { value: dio ? 0.6 : 1 },
-          uLines: { value: dio ? 0.85 : 0 },
-          uZones: { value: null },
-          uFronts: { value: null },
-        },
-      ]),
-    })
-    // textures must not go through UniformsUtils.merge (it clones them)
-    mat.uniforms.uRipple.value = rippleNormals()
-    mat.uniforms.uDepth.value = depthTex
-    mat.uniforms.uZones.value = tacticalLayers().zones.tex
-    mat.uniforms.uFronts.value = tacticalLayers().lines.tex
-    const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)
-    return { geo, mat }
-  }, [w, d, battle, height])
-  // traced land cover: the measured water colour, pulled towards the clear blue of a painted map
-  const land = useLandCover(battle)
-  useEffect(() => {
-    if (!land) return
-    mat.uniforms.uShallow.value.copy(land.water).multiplyScalar(1.1).lerp(new THREE.Color('#5d9fb0'), 0.65)
-    mat.uniforms.uDeep.value.copy(land.water).multiplyScalar(0.6).lerp(new THREE.Color('#1c4f6e'), 0.7)
-  }, [land, mat])
-  useEffect(() => () => {
-    geo.dispose()
-    mat.uniforms.uRipple.value.dispose()
-    mat.uniforms.uDepth.value.dispose()
-    mat.dispose()
-  }, [geo, mat])
-  useFrame((_, dt) => {
-    mat.uniforms.uTime.value += dt
-  })
-  return <mesh geometry={geo} material={mat} position-y={battle.terrain.waterLevel} />
-}
-
-/** Tileable ripple normal map from a sum of integer-frequency waves. */
-function rippleNormals() {
-  const S = 256
-  const hgt = new Float32Array(S * S)
-  // ~40 integer-frequency waves (tileable) with random directions and a 1/f falloff,
-  // elongated across the flow so the ripples read as current rather than a pattern
-  const waves: [number, number, number, number][] = []
-  for (let i = 0; i < 40; i++) {
-    const r = 2 + Math.floor((hash(i * 9.1) + 0.5) * 14)
-    const a = (hash(i * 3.7) + 0.5) * Math.PI * 2
-    const fx = Math.round(Math.cos(a) * r * 1.6)
-    const fy = Math.round(Math.sin(a) * r * 0.7)
-    if (!fx && !fy) continue
-    waves.push([fx, fy, (hash(i * 5.3) + 0.5) * Math.PI * 2, 1 / Math.hypot(fx, fy)])
-  }
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      let h = 0
-      for (const [fx, fy, ph, amp] of waves) h += amp * Math.sin(((fx * x + fy * y) / S) * Math.PI * 2 + ph)
-      hgt[y * S + x] = h
-    }
-  let lo = Infinity
-  let hi = -Infinity
-  for (const v of hgt) {
-    lo = Math.min(lo, v)
-    hi = Math.max(hi, v)
-  }
-  const data = new Uint8Array(S * S * 4)
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const dx = hgt[y * S + ((x + 1) % S)] - hgt[y * S + ((x - 1 + S) % S)]
-      const dy = hgt[((y + 1) % S) * S + x] - hgt[((y - 1 + S) % S) * S + x]
-      const n = new THREE.Vector3(-dx * 6, -dy * 6, 1).normalize()
-      const i = (y * S + x) * 4
-      data[i] = (n.x * 0.5 + 0.5) * 255
-      data[i + 1] = (n.y * 0.5 + 0.5) * 255
-      data[i + 2] = (n.z * 0.5 + 0.5) * 255
-      data[i + 3] = ((hgt[y * S + x] - lo) / (hi - lo)) * 255 // wave height, for crest foam
-    }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat)
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.magFilter = THREE.LinearFilter
-  tex.minFilter = THREE.LinearMipmapLinearFilter
-  tex.generateMipmaps = true
-  tex.anisotropy = 8
-  tex.needsUpdate = true
-  return tex
 }
 
 /* ------------------------------------------------------------------ */

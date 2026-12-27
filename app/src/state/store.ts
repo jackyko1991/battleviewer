@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import type { ViewMode } from '../schema/battle'
 
 export type Lang = 'zh' | 'en'
-/** Ground layer: our painted landscape, a shaded-relief map, or the modern (2016) satellite view. */
-export type BaseMap = 'painted' | 'relief' | 'satellite'
+/** Ground layer: our terrain (painted land cover with the relief drawn in), or the modern (2016) satellite view. */
+export type BaseMap = 'terrain' | 'satellite'
 
 interface ViewerState {
   battleId: string
@@ -43,7 +43,7 @@ export const useViewer = create<ViewerState>((set) => ({
   showUnits: false,
   showTactical: true,
   showLabels: true,
-  baseMap: 'painted',
+  baseMap: 'terrain',
   panel: 'phase',
   hiUnit: null,
   setHiUnit: (hiUnit) => set({ hiUnit }),

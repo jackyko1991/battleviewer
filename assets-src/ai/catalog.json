@@ -175,6 +175,42 @@
       },
       "prompt": "top-down aerial view of small vegetable garden beds in rows, cabbages and leafy greens, narrow dark earth paths between the beds",
       "saturation": 0.7
+    },
+    {
+      "name": "ground_dry",
+      "title": {
+        "zh": "乾草地",
+        "en": "Dry grass"
+      },
+      "prompt": "top-down orthographic view of wild meadow ground from ten metres up: short dry straw-coloured grass mixed with dull olive green tufts, small patches of soil showing, natural and irregular",
+      "saturation": 0.75
+    },
+    {
+      "name": "ground_forest",
+      "title": {
+        "zh": "林地地面",
+        "en": "Forest floor"
+      },
+      "prompt": "top-down orthographic view of a woodland floor: brown leaf litter, pine needles, moss patches, small twigs and low green undergrowth, natural and irregular",
+      "saturation": 0.75
+    },
+    {
+      "name": "ground_mud",
+      "title": {
+        "zh": "河岸淤泥",
+        "en": "River mud and silt"
+      },
+      "prompt": "top-down orthographic view of a river bank: wet grey-brown silt and fine sand with faint ripple marks, scattered small pebbles, natural and irregular",
+      "saturation": 0.6
+    },
+    {
+      "name": "ground_earth",
+      "title": {
+        "zh": "裸土",
+        "en": "Bare earth"
+      },
+      "prompt": "top-down orthographic view of bare dry farmland soil: crumbly light brown earth with small clods and stones, sparse weeds, natural and irregular",
+      "saturation": 0.65
     }
   ]
 }
