@@ -797,6 +797,328 @@
       "source": "https://polyhaven.com/a/aerial_ground_rock",
       "license": "CC0",
       "changes": "Brightness evened out; normal, roughness and derived height and occlusion packed by tools/textures/build_ground.py"
+    },
+    {
+      "file": "npm:@fontsource/yuji-mai",
+      "title": {
+        "zh": "字型：佑字 舞（標題）",
+        "en": "Font: Yuji Mai (headings)"
+      },
+      "holder": {
+        "zh": "The Yuji Project Authors",
+        "en": "The Yuji Project Authors"
+      },
+      "source": "https://github.com/Kinutafontfactory/Yuji",
+      "license": "SIL OFL 1.1",
+      "changes": "Unmodified web font files, packaged by Fontsource"
+    },
+    {
+      "file": "npm:@fontsource/chiron-hei-hk",
+      "title": {
+        "zh": "字型：昭源黑體（內文）",
+        "en": "Font: Chiron Hei HK (text)"
+      },
+      "holder": {
+        "zh": "The Chiron Hei HK Project Authors",
+        "en": "The Chiron Hei HK Project Authors"
+      },
+      "source": "https://github.com/chiron-fonts/chiron-hei-hk",
+      "license": "SIL OFL 1.1",
+      "changes": "Unmodified web font files, packaged by Fontsource"
+    },
+    {
+      "file": "npm:@fontsource/alegreya",
+      "title": {
+        "zh": "字型：Alegreya（西文）",
+        "en": "Font: Alegreya (Latin)"
+      },
+      "holder": {
+        "zh": "The Alegreya Project Authors",
+        "en": "The Alegreya Project Authors"
+      },
+      "source": "https://github.com/huertatipografica/Alegreya",
+      "license": "SIL OFL 1.1",
+      "changes": "Unmodified web font files, packaged by Fontsource"
+    },
+    {
+      "file": "app/public/photos/han-fancheng-view.webp",
+      "title": {
+        "zh": "今貌：從襄陽小北門隔漢江望樊城（2015）",
+        "en": "Today: Fancheng across the Han from Xiangyang’s Little North Gate (2015)"
+      },
+      "holder": {
+        "zh": "三猎",
+        "en": "三猎"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%A8%8A%E5%9F%8E.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/han-linhan-gate.webp",
+      "title": {
+        "zh": "今貌：臨漢門外的漢江（2025）",
+        "en": "Today: the Han outside the Linhan Gate (2025)"
+      },
+      "holder": {
+        "zh": "Yumeto",
+        "en": "Yumeto"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:20250525_Han_River_outside_the_Linhan_Gate.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/han-river-dusk.webp",
+      "title": {
+        "zh": "今貌：襄陽城下的漢江（2026）",
+        "en": "Today: the Han beneath the walls of Xiangyang (2026)"
+      },
+      "holder": {
+        "zh": "Windmemories",
+        "en": "Windmemories"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:20260904_Han_River_in_Xiangyang.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/wall-barbican.webp",
+      "title": {
+        "zh": "今貌：襄陽城牆的甕城（2026）",
+        "en": "Today: a barbican on Xiangyang’s wall (2026)"
+      },
+      "holder": {
+        "zh": "Windmemories",
+        "en": "Windmemories"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:20260904_Xiangyang_City_Wall_03.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/wall-outside.webp",
+      "title": {
+        "zh": "今貌：襄陽城牆（2026）；現存城牆多為後世重修",
+        "en": "Today: Xiangyang’s wall (2026), much rebuilt since the siege"
+      },
+      "holder": {
+        "zh": "Windmemories",
+        "en": "Windmemories"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:20260904_Xiangyang_City_Wall_05.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/wall-parapet.webp",
+      "title": {
+        "zh": "今貌：襄陽城牆的垛口（2021）",
+        "en": "Today: battlements on Xiangyang’s wall (2021)"
+      },
+      "holder": {
+        "zh": "Fxqf",
+        "en": "Fxqf"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:Xiangyang_City_Wall_07.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/fancheng-gate.webp",
+      "title": {
+        "zh": "今貌：樊城城牆遺址，定中門（2015）",
+        "en": "Today: Dingzhong Gate, a remnant of Fancheng’s wall (2015)"
+      },
+      "holder": {
+        "zh": "三猎",
+        "en": "三猎"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:%E5%AE%9A%E4%B8%AD%E9%97%A8.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, cropped, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/fancheng-1874.webp",
+      "title": {
+        "zh": "1874 年的樊城江岸與木船",
+        "en": "The Fancheng waterfront and its boats, 1874"
+      },
+      "holder": {
+        "zh": "Adolf Nikolay Boyarsky",
+        "en": "Adolf Nikolay Boyarsky"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:The_Town_of_Fancheng,_on_the_Bank_of_the_Han_Jiang_(Han_River)._Hubei_Province,_China,_1874_WDL2101.png",
+      "license": "Public domain",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/mongol-siege-1307.webp",
+      "title": {
+        "zh": "約1307年《史集》插圖：蒙古軍以投石機攻城（畫的是西亞的城，不是樊城）",
+        "en": "Mongols besieging a city with a trebuchet, from Rashid al-Din’s history, c. 1307 (a West Asian city, not Fancheng)"
+      },
+      "holder": {
+        "zh": "佚名",
+        "en": "Unknown"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:MongolsBesiegingACityInTheMiddleEast13thCentury.jpg",
+      "license": "Public domain",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/zihu-1874.webp",
+      "title": {
+        "zh": "1874 年漢江岸邊的篷船",
+        "en": "Covered boats on the Han, 1874"
+      },
+      "holder": {
+        "zh": "Adolf Nikolay Boyarsky",
+        "en": "Adolf Nikolay Boyarsky"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:Zihu_Village_on_the_Bank_of_the_Han_Jiang_(Han_River),_Showing_Houses_Built_High_on_the_Riverbank_and_Houseboats_below_with_Their_Characteristic_Curved_Awnings._Hubei_Province,_China,_1875_WDL2100.png",
+      "license": "Public domain",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/diaoyu-huguo-gate.webp",
+      "title": {
+        "zh": "今貌：釣魚城護國門內（2017）",
+        "en": "Today: inside the Huguo Gate, Diaoyu Fortress (2017)"
+      },
+      "holder": {
+        "zh": "AmbroseLim",
+        "en": "AmbroseLim"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:%E9%87%A3%E9%AD%9A%E5%9F%8E%E8%AD%B7%E5%9C%8B%E9%96%80%E5%85%A7%EF%BC%88%E4%B8%89%EF%BC%89.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, converted to WebP"
+    },
+    {
+      "file": "app/public/photos/diaoyu-inscription.webp",
+      "title": {
+        "zh": "今貌：釣魚城石刻「上帝之鞭折此城下」（2017；現代題刻）",
+        "en": "Today: a modern inscription at Diaoyu Fortress, “The scourge of God broke beneath this city” (2017)"
+      },
+      "holder": {
+        "zh": "Siyuwj",
+        "en": "Siyuwj"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:Diaoyu_Fortress,_2017-09-23_55.jpg",
+      "license": "CC BY-SA 4.0",
+      "changes": "Resized, cropped, converted to WebP"
+    },
+    {
+      "file": "app/public/people/mongke.webp",
+      "title": {
+        "zh": "蒙哥登基，《世界征服者史》抄本，1438年",
+        "en": "Möngke enthroned, Tarikh-i Jahangushay, 1438"
+      },
+      "holder": {
+        "zh": "1438 artist, Shiraz",
+        "en": "1438 artist, Shiraz"
+      },
+      "source": "https://commons.wikimedia.org/wiki/File:M%C3%B6ngke_enthroned._Tarikh-i_Jahangushay-i_Juvaini,_1438,_Shiraz.jpg",
+      "license": "Public domain",
+      "changes": "Cropped, resized, converted to WebP"
+    },
+    {
+      "file": "app/public/people/lu-wenhuan.webp",
+      "title": {
+        "zh": "呂文煥（AI 想像圖）",
+        "en": "Lü Wenhuan (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 1; cropped and resized"
+    },
+    {
+      "file": "app/public/people/aju.webp",
+      "title": {
+        "zh": "阿朮（AI 想像圖）",
+        "en": "Aju (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 4; cropped and resized"
+    },
+    {
+      "file": "app/public/people/liu-zheng.webp",
+      "title": {
+        "zh": "劉整（AI 想像圖）",
+        "en": "Liu Zheng (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 4; cropped and resized"
+    },
+    {
+      "file": "app/public/people/zhang-brothers.webp",
+      "title": {
+        "zh": "張順、張貴（AI 想像圖）",
+        "en": "Zhang Shun and Zhang Gui (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 1; cropped and resized"
+    },
+    {
+      "file": "app/public/people/ismail.webp",
+      "title": {
+        "zh": "亦思馬因（AI 想像圖）",
+        "en": "Ismāʿīl (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 1; cropped and resized"
+    },
+    {
+      "file": "app/public/people/guo-jing.webp",
+      "title": {
+        "zh": "郭靖（AI 想像圖）",
+        "en": "Guo Jing (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 1; cropped and resized"
+    },
+    {
+      "file": "app/public/people/yang-guo.webp",
+      "title": {
+        "zh": "楊過（AI 想像圖）",
+        "en": "Yang Guo (AI-imagined)"
+      },
+      "holder": {
+        "zh": "BattleViewer 專案",
+        "en": "BattleViewer project"
+      },
+      "source": "https://github.com/jackyko1991/battleviewer/blob/main/assets-src/ai/catalog.json",
+      "license": "CC0 1.0",
+      "changes": "Generated with FLUX.1-schnell (Apache 2.0) from the catalog prompt, seed 1; cropped and resized"
     }
   ]
 }

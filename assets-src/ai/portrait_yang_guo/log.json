@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T16:29:53",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 1,
+    "prompt": "a handsome melancholy Chinese swordsman in his thirties, long black hair with grey at the temples blowing in the wind, dark blue plain robe, one empty sleeve, a heavy plain black iron sword on his back, misty mountains behind him. head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame",
+    "out": "concept-s1.png"
+  }
+]

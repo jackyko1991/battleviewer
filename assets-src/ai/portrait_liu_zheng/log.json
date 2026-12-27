@@ -1,0 +1,20 @@
+[
+  {
+    "at": "2026-12-27T16:27:30",
+    "step": "concept",
+    "tool": "flux",
+    "space": "black-forest-labs/FLUX.1-schnell",
+    "seed": 1,
+    "prompt": "a stern northern Chinese general about sixty years old who serves the Mongols, grey-streaked beard, scarred cheek, shrewd narrowed eyes, blue Mongol style robe over scale armour, plain iron helmet, masts of river warships and mist blurred behind him. head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame",
+    "out": "concept-s1.webp"
+  },
+  {
+    "at": "2026-12-27T16:36:51",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 4,
+    "prompt": "a stern northern Chinese general about sixty years old who serves the Mongols, grey-streaked beard, scarred cheek, shrewd narrowed eyes, blue Mongol style robe over iron scale armour, plain iron helmet, centred, empty plain dark grey misty background. head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame",
+    "out": "concept-s4.png"
+  }
+]

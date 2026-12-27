@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T16:27:43",
+    "step": "concept",
+    "tool": "flux",
+    "space": "black-forest-labs/FLUX.1-schnell",
+    "seed": 1,
+    "prompt": "a Persian siege engineer of the 13th century about fifty years old, long dark beard with grey, intelligent eyes, white turban, patterned Ilkhanid robe in brown and teal, holding a wooden set square and a rolled drawing, the timber beam of a counterweight trebuchet blurred behind him. head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame",
+    "out": "concept-s1.webp"
+  }
+]

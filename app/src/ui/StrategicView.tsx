@@ -88,10 +88,10 @@ export function StrategicView({ warId }: { warId: string }) {
         <footer className="strat-timeline">
           <div className="strat-controls">
             <button className="btn-icon" onClick={() => setIndex(Math.max(0, index - 1))} disabled={index === 0} aria-label={t('prev')}>
-              ◀
+              <i className="sym">◀</i>
             </button>
             <button className="btn-play" onClick={() => setPlaying(!playing)}>
-              {playing ? `❚❚ ${t('pause')}` : `▶ ${t('play')}`}
+              <i className="sym">{playing ? '❚❚' : '▶'}</i> {t(playing ? 'pause' : 'play')}
             </button>
             <button
               className="btn-icon"
@@ -99,7 +99,7 @@ export function StrategicView({ warId }: { warId: string }) {
               disabled={index === strategy.phases.length - 1}
               aria-label={t('next')}
             >
-              ▶
+              <i className="sym">▶</i>
             </button>
           </div>
           <YearTrack strategy={strategy} index={index} onPick={(i) => (setIndex(i), setPlaying(false))} />

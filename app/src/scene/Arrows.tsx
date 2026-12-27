@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { catmullRom, type HeightFn } from '../engine/terrain'
 import { useT } from '../i18n'
 import type { Arrow, Battle, Phase, Vec2 } from '../schema/battle'
+import { MAP_FONT, useMapFont } from '../ui/mapFont'
 import { SUN_POSITION } from './sky'
 import { lighten } from './tactical'
 
@@ -73,7 +74,8 @@ uniform float uHead;     // where the head meets the shaft (its inner corners)
 uniform float uBodyHalf; // the shaft's half width there
 uniform float uHeadHalf; // half the head's span, barb to barb
 uniform float uSweep;    // how far the barb tips sweep back behind the inner corners
-uniform float uReveal;   // 0..1: the arrow draws itself out when the phase opens
+uniform float uTip;      // how far its point has got (map units); uLen when it is there
+uniform float uSolid;    // 0..1: the advancing arrow over its own faint outline
 uniform float uStyle;    // 0 chevron, 1 sweep, 2 target
 uniform sampler2D uLabel;
 uniform float uHasLabel;
@@ -107,26 +109,27 @@ float sdHead(vec2 p) {
 }
 void main() {
   #include <logdepthbuf_fragment>
-  // the body draws itself out behind the head; the head is always there, whole and solid (as in Hearts of
-  // Iron, where it is a piece of its own that no fade or stripe touches)
-  if (vS > uReveal * uLen && vS < uHead - uSweep - 0.2) discard;
   // the arrow as one shape (Hearts of Iron): a shaft, and a slender head whose barbs sweep back
   // past the shaft; one thin outline runs round the whole of it. The strip under it is wide enough
   // for the head; the shape is cut here by its signed distance
   float xs = (vV - 0.5) * 2.0 * vHalf;            // across, map units from the spine
-  float dBody = max(abs(xs) - vBody, vS - (uHead + uBodyHalf));
-  float d = min(dBody, sdHead(vec2(vS, xs)));
-  float aa = max(fwidth(d), 1e-4);
-  float cover = 1.0 - smoothstep(-aa, aa, d);
-  if (cover <= 0.0) discard;
+  // it is drawn twice: faint and whole, to show where it goes, and solid as far as its point has got
+  float full = min(max(abs(xs) - vBody, vS - (uHead + uBodyHalf)), sdHead(vec2(vS, xs)));
+  float s = vS + uLen - uTip; // the same shape, drawn back along the path
+  float now = min(max(abs(xs) - vBody, s - (uHead + uBodyHalf)), sdHead(vec2(s, xs)));
+  float aa = max(fwidth(xs) * 0.7, 1e-4);
+  float ghost = 1.0 - smoothstep(-aa, aa, full);
+  float solid = (1.0 - smoothstep(-aa, aa, now)) * uSolid;
+  if (max(ghost, solid) <= 0.0) discard;
+  float d = solid > 0.5 ? now : full;
   // the outline: about a fifth of the shaft's width on each side
   float ow = clamp(vBody * 0.34, 0.12, 0.34);
   float outline = 1.0 - smoothstep(ow - aa, ow + aa, -d);
   float across = clamp(abs(xs) / vBody, 0.0, 1.0);
-  float head = smoothstep(uHead - uSweep - 1.2, uHead, vS); // the shaft eases into the head
+  float head = smoothstep(uHead - uSweep - 1.2, uHead, solid > 0.5 ? s : vS); // the shaft eases into the head
   float t = vS / uLen;
   // soft diagonal bands drift towards the head, on the body only, gone when seen from far off
-  float bands = 0.5 + 0.5 * sin((vS + xs * 0.8 - uTime * 1.1) * 2.1);
+  float bands = 0.5 + 0.5 * sin((vS + xs * 0.8 - uTime * 1.9) * 2.1);
   bands = smoothstep(0.25, 0.75, bands) * (1.0 - head) * (1.0 - smoothstep(70.0, 230.0, vDist) * 0.7);
   // slightly rounded: lighter along the spine
   float spine = 1.0 - (head > 0.5 ? clamp(abs(xs) / uHeadHalf, 0.0, 1.0) : across);
@@ -142,24 +145,29 @@ void main() {
     a *= 0.88;
   }
   a = max(a, outline * 0.95) * max(smoothstep(0.0, 0.2, t), head); // fades in over the first fifth
+  a *= max(solid, ghost * 0.26);
   // the label, lettered along the shaft (texture u runs tail -> shoulder, v across the shaft)
   if (uHasLabel > 0.5 && vS < uHead - uSweep) {
     vec4 tl = texture2D(uLabel, vec2(vS / uHead, clamp(0.5 + xs / (2.0 * uLabelHalf), 0.0, 1.0)));
     col = mix(col, tl.rgb, tl.a);
-    a = max(a, tl.a);
+    a = max(a, tl.a * (0.45 + 0.55 * solid));
   }
-  gl_FragColor = vec4(col, a * cover * smoothstep(1.5, 9.0, vDist)); // out of the way close to the ground
+  gl_FragColor = vec4(col, a * smoothstep(1.5, 9.0, vDist)); // out of the way close to the ground
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`
+
+/** Seconds an arrow stands at its objective before it sets out again. */
+const HOLD = 9
 
 function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; height: HeightFn; wl: number }) {
   const { l, lang } = useT()
   const { geo, len, headAt, bodyHalf, headHalf, sweep, mid, tip, width, westward } = useMemo(() => ribbon(arrow, height, wl), [arrow, height, wl])
   const text = arrow.label ? arrow.label[lang] : ''
   // a label lettered along a chevron arrow's body; sweeps and short arrows keep a floating label
-  const labelTex = useMemo(() => (text && arrow.style === 'chevron' ? labelTexture(text, headAt, width, westward) : null), [text, arrow.style, headAt, width, westward])
+  const lettered = useMapFont(arrow.style === 'chevron' ? text : '')
+  const labelTex = useMemo(() => (lettered && text && arrow.style === 'chevron' ? labelTexture(text, headAt, width, westward) : null), [lettered, text, arrow.style, headAt, width, westward])
   const mat = useMemo(() => {
     const c = new THREE.Color(color)
     if (arrow.kind === 'retreat') c.lerp(new THREE.Color('#e8e2d0'), 0.5)
@@ -188,7 +196,8 @@ function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; he
           uBodyHalf: { value: bodyHalf },
           uHeadHalf: { value: headHalf },
           uSweep: { value: sweep },
-          uReveal: { value: 0 },
+          uTip: { value: 0 },
+          uSolid: { value: 1 },
           uStyle: { value: STYLE[arrow.style] },
           uLabelHalf: { value: width },
           uLabel: { value: null },
@@ -205,11 +214,17 @@ function OpArrow({ arrow, color, height, wl }: { arrow: Arrow; color: string; he
   useEffect(() => () => void (geo.dispose(), mat.dispose()), [geo, mat])
   const ring = useRef<THREE.Mesh>(null)
   useFrame((_, dt) => {
-    mat.uniforms.uTime.value += dt
-    mat.uniforms.uReveal.value = Math.min(1, mat.uniforms.uReveal.value + dt / 1.6)
+    const time = (mat.uniforms.uTime.value += Math.min(dt, 0.1))
+    // it goes forward at a march, stands a while, fades back to its outline and goes again
+    const go = THREE.MathUtils.clamp(len / 9, 2.6, 7)
+    const at = time % (go + HOLD)
+    const there = at >= go
+    const u = Math.min(1, at / go)
+    mat.uniforms.uTip.value = len * (u * u * (3 - 2 * u))
+    mat.uniforms.uSolid.value = Math.min(1, (go + HOLD - at) / 0.9)
     if (ring.current) {
-      const k = 1 + 0.12 * Math.sin(mat.uniforms.uTime.value * 3)
-      ring.current.scale.setScalar(mat.uniforms.uReveal.value < 1 ? 0.001 : k)
+      // the ring closes on the objective as the arrow comes up, and beats when it is there
+      ring.current.scale.setScalar(there ? 1 + 0.12 * Math.sin((at - go) * 4) : 1.7 - 0.7 * u)
     }
   })
   return (
@@ -256,21 +271,21 @@ function ribbon(arrow: Arrow, height: HeightFn, wl: number) {
   const sweep = Math.min(W * 0.55, L * 0.08)
   const headLen = Math.min(W * 3.4, L * 0.4)
   const headAt = L - headLen
-  const s0 = Math.max(0, headAt - sweep - 0.15) // the strip widens here
+  const s0 = Math.max(0, headAt - sweep - 0.15) // the head begins here, and the strip is straight from here on
+  const wide = headHalf * 1.06 // wide enough for the head all along: it travels the whole way
   // about 3:1 from root to neck, narrowing a little faster towards the head
   const ROOT = W * 1.35
   const bodyAt = (s: number) => ROOT + (NECK - ROOT) * Math.min(1, s / Math.max(headAt, 1e-6)) ** 1.15
-  // stations: (index along pts, strip half width, shaft half width); the widening is duplicated
+  // stations: (index along pts, strip half width, shaft half width)
   const st: { i: number; s: number; half: number; body: number }[] = []
   for (let i = 0; i < pts.length; i++) {
     const s = cum[i]
-    if (s < s0) st.push({ i, s, half: bodyAt(s) + 0.05, body: bodyAt(s) })
+    if (s < s0) st.push({ i, s, half: wide, body: bodyAt(s) })
     else {
       if (!st.length || st[st.length - 1].s < s0) {
-        const b = bodyAt(s0)
-        st.push({ i, s: s0, half: b + 0.05, body: b }, { i, s: s0, half: headHalf * 1.06, body: b })
+        st.push({ i, s: s0, half: wide, body: bodyAt(s0) })
       }
-      st.push({ i, s, half: headHalf * 1.06, body: bodyAt(s) })
+      st.push({ i, s, half: wide, body: bodyAt(s) })
     }
   }
   const pos: number[] = []
@@ -362,13 +377,13 @@ function labelTexture(text: string, bodyLen: number, halfW: number, westward: bo
   c.height = H
   const g = c.getContext('2d')!
   let size = 72
-  g.font = `italic 700 ${size}px "Noto Serif TC", "Songti TC", serif`
+  g.font = `italic 700 ${size}px ${MAP_FONT}`
   const span = W * 0.54 // from 15% to 69% of the body, before it gets slender
   const tw = g.measureText(text).width
   if (tw > span) {
     size = Math.floor((size * span) / tw)
     if (size < 32) return null
-    g.font = `italic 700 ${size}px "Noto Serif TC", "Songti TC", serif`
+    g.font = `italic 700 ${size}px ${MAP_FONT}`
   }
   const cx = W * 0.42
   g.save()

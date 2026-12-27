@@ -110,7 +110,7 @@ export function Counters({ battle, height, phase, earlier }: { battle: Battle; h
         const f = faction.get(u.faction)
         const out = snap.state === 'destroyed' || snap.state === 'routed' || snap.state === 'surrendered'
         // a besieging army sits on its ring, not on the town it surrounds (whose banner it would cover)
-        const [cx, cz] = snap.formation === 'siege-ring' ? [snap.pos[0], snap.pos[1] + SIEGE_OFFSET] : snap.pos
+        const [cx, cz] = snap.formation === 'siege-ring' ? [snap.pos[0], snap.pos[1] + (snap.pos[1] < -3 ? -13 : SIEGE_OFFSET)] : snap.from ?? snap.pos
         return (
           <Html key={snap.unit} position={[cx, y(cx, cz) + 1.6, cz]} center zIndexRange={[18, 18]}>
             <button
@@ -209,7 +209,7 @@ function TroopIcon() {
   )
 }
 
-const SIEGE_OFFSET = 22 // map units south of the ring's centre
+const SIEGE_OFFSET = 22 // map units south of the ring's centre (a ring round the northern town has it to the north, off the other town)
 
 /**
  * Unit pictograms in the style of an old campaign map (not NATO frames, which belong to modern wars):

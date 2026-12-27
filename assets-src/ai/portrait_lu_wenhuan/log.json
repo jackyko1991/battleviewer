@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T16:27:10",
+    "step": "concept",
+    "tool": "flux",
+    "space": "black-forest-labs/FLUX.1-schnell",
+    "seed": 1,
+    "prompt": "a weary but resolute Southern Song Chinese general in his forties, lean face, short black beard and moustache, dark tired eyes, steel lamellar armour with red cloth collar and a Song iron helmet with a red tassel and neck guard, a grey city wall blurred behind him. head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame",
+    "out": "concept-s1.webp"
+  }
+]

@@ -34,6 +34,23 @@
       "body": {
         "zh": "襄陽與對岸的樊城夾漢水而立，以浮橋相連，是南宋長江中游防線的北方門戶。誰控制了這兩座城，誰就控制了沿漢水南下長江的水路。",
         "en": "Xiangyang and Fancheng faced each other across the Han River, joined by a floating bridge. Together they guarded the northern gateway to the Song's middle-Yangtze defences: whoever held them controlled the river route south to the Yangtze."
+      },
+      "picture": {
+        "file": "photos/han-fancheng-view.webp",
+        "caption": {
+          "zh": "今貌：從襄陽小北門隔漢江望樊城（2015）",
+          "en": "Today: Fancheng across the Han from Xiangyang’s Little North Gate (2015)"
+        },
+        "kind": "photo"
+      },
+      "quote": {
+        "text": "襄、樊兩城，漢水出其間，宋兵植木江中，聯以鐵鎖，中造浮梁，以通援兵，樊恃此為固。",
+        "en": "The Han runs between the two cities of Xiang and Fan. The Song planted timbers in the river, joined them with iron chains, and built a floating bridge between so that help could pass. Fancheng relied on this for its strength.",
+        "ref": {
+          "zh": "元史·卷一百二十八·阿朮傳",
+          "en": "History of Yuan 128, Aju"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7128"
       }
     },
     {
@@ -44,6 +61,23 @@
       "body": {
         "zh": "南宋將領劉整於1261年降蒙。他向忽必烈建議：先取襄陽，並建立一支能在漢水上與宋軍抗衡的水師。蒙古軍因此不再強攻，而是築堡圍困、切斷補給，打一場長達數年的消耗戰。",
         "en": "Song general Liu Zheng defected to the Mongols in 1261. He advised Khubilai to take Xiangyang first and to build a navy able to fight the Song on the Han River. Instead of storming the walls, the Mongols built forts, cut the supply lines and fought a war of attrition lasting years."
+      },
+      "picture": {
+        "file": "photos/fancheng-1874.webp",
+        "caption": {
+          "zh": "1874 年的樊城江岸與木船",
+          "en": "The Fancheng waterfront and its boats, 1874"
+        },
+        "kind": "photo"
+      },
+      "quote": {
+        "text": "我精兵突騎，所當者破，惟水戰不如宋耳。奪彼所長，造戰艦，習水軍，則事濟矣。",
+        "en": "Our picked troops and shock cavalry break whatever they meet; only on the water are we no match for the Song. Take their strength from them, build warships and train a navy, and the thing is done.",
+        "ref": {
+          "zh": "元史·卷一百六十一·劉整傳",
+          "en": "History of Yuan 161, Liu Zheng"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7161"
       }
     },
     {
@@ -54,6 +88,23 @@
       "body": {
         "zh": "襄陽陷落後，元軍順漢水入長江。臨安於1276年投降，南宋殘部於1279年崖山之戰覆滅。",
         "en": "With Xiangyang gone, Yuan armies followed the Han into the Yangtze. The Song capital Lin'an surrendered in 1276, and the last Song forces were destroyed at Yamen in 1279."
+      },
+      "picture": {
+        "file": "photos/wall-outside.webp",
+        "caption": {
+          "zh": "今貌：襄陽城牆（2026）；現存城牆多為後世重修",
+          "en": "Today: Xiangyang’s wall (2026), much rebuilt since the siege"
+        },
+        "kind": "photo"
+      },
+      "quote": {
+        "text": "臣久在行間，備見宋兵弱於往昔，失今不取，時不再來。",
+        "en": "I have long been with the army, and have seen for myself that the Song troops are weaker than before. If we do not take them now, the chance will not come again. (Aju to Khubilai, 1274)",
+        "ref": {
+          "zh": "元史·卷一百二十八·阿朮傳",
+          "en": "History of Yuan 128, Aju"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7128"
       }
     },
     {
@@ -64,6 +115,23 @@
       "body": {
         "zh": "金庸《神鵰俠侶》把郭靖守襄陽、蒙哥死於城下寫成高潮；實際上蒙哥於1259年死於四川合州釣魚城下，襄樊之戰則發生在十年之後。切換到「故事」模式可以看到兩者的差別。",
         "en": "Jin Yong's novel The Return of the Condor Heroes makes Guo Jing's defence of Xiangyang, and the Great Khan Möngke dying beneath its walls, its climax. In reality Möngke died in 1259 at Diaoyu Fortress in Sichuan, and the real siege of Xiangyang came almost ten years later. Switch to Story mode to compare."
+      },
+      "picture": {
+        "file": "photos/diaoyu-inscription.webp",
+        "caption": {
+          "zh": "今貌：釣魚城石刻「上帝之鞭折此城下」（2017；現代題刻）",
+          "en": "Today: a modern inscription at Diaoyu Fortress, “The scourge of God broke beneath this city” (2017)"
+        },
+        "kind": "photo"
+      },
+      "quote": {
+        "text": "癸亥，帝崩于釣魚山，壽五十有二，在位九年。",
+        "en": "On the day guihai the Emperor died at Diaoyu Mountain, aged fifty-two, in the ninth year of his reign.",
+        "ref": {
+          "zh": "元史·卷三·憲宗本紀",
+          "en": "History of Yuan 3, Möngke"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7003"
       }
     }
   ],
@@ -102,6 +170,14 @@
       "bio": {
         "zh": "守城近六年，樊城失陷後於1273年開城投降，其後隨元軍南下。",
         "en": "Held the city for almost six years; surrendered in 1273 after Fancheng fell, then served with the Yuan advance south."
+      },
+      "portrait": {
+        "file": "people/lu-wenhuan.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     },
     {
@@ -118,6 +194,14 @@
       "bio": {
         "zh": "名將速不台之孫，主持對襄樊的長期圍困。",
         "en": "Grandson of the general Subutai; directed the long blockade of Xiangyang and Fancheng."
+      },
+      "portrait": {
+        "file": "people/aju.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     },
     {
@@ -134,6 +218,14 @@
       "bio": {
         "zh": "提出先取襄陽之策，並督造戰船、訓練水軍。",
         "en": "Proposed the take-Xiangyang-first strategy and built and trained the Mongol river fleet."
+      },
+      "portrait": {
+        "file": "people/liu-zheng.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     },
     {
@@ -150,6 +242,14 @@
       "bio": {
         "zh": "1272年率死士突破封鎖，把鹽和布運進襄陽，兩人先後戰死。",
         "en": "In 1272 they led volunteers through the blockade with salt and cloth for Xiangyang; both died in the attempt."
+      },
+      "portrait": {
+        "file": "people/zhang-brothers.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     },
     {
@@ -166,6 +266,14 @@
       "bio": {
         "zh": "從伊兒汗國應召而來，與阿老瓦丁一同建造配重式投石機（回回砲）。",
         "en": "Summoned from the Ilkhanate; with ʿAlāʾ al-Dīn he built the counterweight trebuchets (huihui pao)."
+      },
+      "portrait": {
+        "file": "people/ismail.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     },
     {
@@ -182,6 +290,14 @@
       "bio": {
         "zh": "1259年死於四川釣魚城下（死因史料說法不一）。小說則讓他死在襄陽城下。",
         "en": "Died in 1259 outside Diaoyu Fortress in Sichuan (sources disagree on the cause). The novel moves his death to Xiangyang."
+      },
+      "portrait": {
+        "file": "people/mongke.webp",
+        "caption": {
+          "zh": "1438 年波斯抄本《世界征服者史》插圖，非寫生",
+          "en": "From a Persian manuscript of 1438; not drawn from life"
+        },
+        "kind": "art"
       }
     },
     {
@@ -198,6 +314,14 @@
       "bio": {
         "zh": "金庸筆下的大俠，堅守襄陽數十年。虛構人物。",
         "en": "Jin Yong's hero, who guards Xiangyang for decades. A fictional character."
+      },
+      "portrait": {
+        "file": "people/guo-jing.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     },
     {
@@ -214,6 +338,14 @@
       "bio": {
         "zh": "《神鵰俠侶》主角。虛構人物。",
         "en": "Protagonist of The Return of the Condor Heroes. A fictional character."
+      },
+      "portrait": {
+        "file": "people/yang-guo.webp",
+        "caption": {
+          "zh": "AI 想像圖，非真實容貌",
+          "en": "AI-imagined, not a true likeness"
+        },
+        "kind": "ai"
       }
     }
   ],
@@ -1324,6 +1456,23 @@
         "history": {
           "zh": "蒙哥於1259年死於四川釣魚城下，從未進攻襄陽。",
           "en": "Möngke died in 1259 at Diaoyu Fortress in Sichuan and never attacked Xiangyang."
+        },
+        "picture": {
+          "file": "photos/diaoyu-huguo-gate.webp",
+          "caption": {
+            "zh": "今貌：釣魚城護國門內（2017）",
+            "en": "Today: inside the Huguo Gate, Diaoyu Fortress (2017)"
+          },
+          "kind": "photo"
+        },
+        "quote": {
+          "text": "癸亥，帝崩于釣魚山，壽五十有二，在位九年。",
+          "en": "On the day guihai the Emperor died at Diaoyu Mountain, aged fifty-two, in the ninth year of his reign.",
+          "ref": {
+            "zh": "元史·卷三·憲宗本紀",
+            "en": "History of Yuan 3, Möngke"
+          },
+          "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7003"
         }
       },
       {
@@ -1334,6 +1483,23 @@
         "history": {
           "zh": "守將呂文煥在樊城失陷、援絕之後開城投降。",
           "en": "Commander Lü Wenhuan surrendered after Fancheng fell and no relief could get through."
+        },
+        "picture": {
+          "file": "photos/wall-barbican.webp",
+          "caption": {
+            "zh": "今貌：襄陽城牆的甕城（2026）",
+            "en": "Today: a barbican on Xiangyang’s wall (2026)"
+          },
+          "kind": "photo"
+        },
+        "quote": {
+          "text": "襄守將呂文煥懼而出降。",
+          "en": "Lü Wenhuan, the commander of Xiangyang, was afraid, and came out to surrender.",
+          "ref": {
+            "zh": "元史·卷一百二十八·阿朮傳",
+            "en": "History of Yuan 128, Aju"
+          },
+          "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7128"
         }
       }
     ]
@@ -1575,7 +1741,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/diaoyu-huguo-gate.webp",
+          "caption": {
+            "zh": "今貌：釣魚城護國門內（2017）",
+            "en": "Today: inside the Huguo Gate, Diaoyu Fortress (2017)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "攻護國門。丁酉夜，登外城，殺宋兵甚眾。",
+        "en": "They attacked the Huguo Gate. On the night of dingyou they climbed the outer wall and killed a great many Song soldiers. (Diaoyu Fortress, 1259)",
+        "ref": {
+          "zh": "元史·卷三·憲宗本紀",
+          "en": "History of Yuan 3, Möngke"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7003"
+      }
     },
     {
       "id": "s-mongke-dies",
@@ -1781,7 +1966,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/diaoyu-inscription.webp",
+          "caption": {
+            "zh": "今貌：釣魚城石刻「上帝之鞭折此城下」（2017；現代題刻）",
+            "en": "Today: a modern inscription at Diaoyu Fortress, “The scourge of God broke beneath this city” (2017)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "癸亥，帝崩于釣魚山，壽五十有二，在位九年。",
+        "en": "On the day guihai the Emperor died at Diaoyu Mountain, aged fifty-two, in the ninth year of his reign.",
+        "ref": {
+          "zh": "元史·卷三·憲宗本紀",
+          "en": "History of Yuan 3, Möngke"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7003"
+      }
     },
     {
       "id": "h-forts",
@@ -2094,7 +2298,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/han-linhan-gate.webp",
+          "caption": {
+            "zh": "今貌：臨漢門外的漢江（2025）",
+            "en": "Today: the Han outside the Linhan Gate (2025)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "若築壘於此，襄陽糧道可斷也。",
+        "en": "Build a fort here, and Xiangyang’s supply road can be cut. (Aju, pointing to the mouth of the Bai River)",
+        "ref": {
+          "zh": "元史·卷一百二十八·阿朮傳",
+          "en": "History of Yuan 128, Aju"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7128"
+      }
     },
     {
       "id": "h-relief-fails",
@@ -2419,7 +2642,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/zihu-1874.webp",
+          "caption": {
+            "zh": "1874 年漢江岸邊的篷船",
+            "en": "Covered boats on the Han, 1874"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "日練水軍，雖雨不能出，亦畫地為船而習之，得練卒七萬。",
+        "en": "He drilled the navy daily; even when rain kept them in, they drew boats on the ground and practised in those. He had seventy thousand trained men.",
+        "ref": {
+          "zh": "元史·卷一百六十一·劉整傳",
+          "en": "History of Yuan 161, Liu Zheng"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7161"
+      }
     },
     {
       "id": "h-zhang-run",
@@ -2431,25 +2673,28 @@
         "en": "Summer 1272"
       },
       "title": {
-        "zh": "張順、張貴突圍入城",
-        "en": "The Zhang brothers run the blockade"
+        "zh": "張順、張貴順流衝圍入城",
+        "en": "The Zhang brothers run the blockade into the city"
       },
       "desc": {
-        "zh": "張順、張貴招募約三千名死士，乘百艘輕舟順漢水而下，衝破封鎖，把鹽和布運入久困的襄陽。張順戰死。",
-        "en": "Zhang Shun and Zhang Gui recruit about 3,000 volunteers and sail some hundred light boats down the Han, break through the blockade and bring salt and cloth into starving Xiangyang. Zhang Shun is killed."
+        "zh": "張順、張貴招募三千死士，乘百艘輕舟從上游的清泥河出發，乘夜順漢水東下。元軍舟師布滿江面，又以鐵纜木樁封江；死士斬斷鐵纜，轉戰百二十里，黎明抵襄陽城下。張順戰死。",
+        "en": "Zhang Shun and Zhang Gui raise 3,000 volunteers and set out by night from a tributary upstream, a hundred light boats running down the Han towards the city. Mongol ships fill the river behind cables and stakes; the volunteers cut their way through and reach Xiangyang at dawn. Zhang Shun is killed."
       },
       "sources": [
         {
           "ref": "宋史·忠義傳·張順、張貴"
+        },
+        {
+          "ref": "元史·阿朮傳"
         }
       ],
       "camera": {
         "target": [
-          -20,
-          0
+          -25,
+          2
         ],
-        "distance": 60,
-        "pitch": 30,
+        "distance": 52,
+        "pitch": 42,
         "yaw": 0
       },
       "units": [
@@ -2480,8 +2725,8 @@
         {
           "unit": "mongol-navy",
           "pos": [
-            -23.5,
-            0.0
+            -29,
+            3
           ],
           "facing": 270,
           "formation": "line",
@@ -2490,12 +2735,16 @@
         {
           "unit": "zhang-relief",
           "pos": [
-            -12,
-            2
+            -7,
+            3
           ],
           "facing": 90,
           "formation": "square",
-          "state": "fighting"
+          "state": "fighting",
+          "from": [
+            -37,
+            1
+          ]
         }
       ],
       "supply": [
@@ -2542,8 +2791,8 @@
               2.5
             ],
             [
-              -8,
-              3.5
+              -4.5,
+              2.6
             ]
           ],
           "label": {
@@ -2557,17 +2806,21 @@
           "kind": "attack",
           "path": [
             [
-              -32,
-              -16
+              -45,
+              -7.5
             ],
             [
-              -25,
-              -4
+              -39,
+              -5.5
+            ],
+            [
+              -33,
+              -0.5
             ]
           ],
           "label": {
-            "zh": "蒙古戰船攔截",
-            "en": "Mongol boats intercept"
+            "zh": "元軍戰船側擊",
+            "en": "Mongol boats strike the flank"
           },
           "style": "target"
         }
@@ -2638,6 +2891,32 @@
           "label": {
             "zh": "長圍 · 阿朮、劉整",
             "en": "The Long Ring · Aju & Liu Zheng"
+          }
+        },
+        {
+          "faction": "mongol",
+          "path": [
+            [
+              -34.6,
+              8.2
+            ],
+            [
+              -29,
+              1.5
+            ],
+            [
+              -23.2,
+              -5
+            ]
+          ],
+          "style": "dotted",
+          "toward": [
+            -45,
+            2
+          ],
+          "label": {
+            "zh": "鐵纜木樁封江",
+            "en": "River barred"
           }
         }
       ],
@@ -2745,7 +3024,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/han-river-dusk.webp",
+          "caption": {
+            "zh": "今貌：襄陽城下的漢江（2026）",
+            "en": "Today: the Han beneath the walls of Xiangyang (2026)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "北軍舟師布滿江面，無隙可入。眾乘銳凡斷鐵縆攢杙數百，轉戰百二十里，黎明抵襄城下。",
+        "en": "The northern fleet covered the river, with no gap to enter by. In their first rush they cut through several hundred iron cables and clustered stakes, fought on for 120 li, and at dawn came in under the walls of Xiangyang.",
+        "ref": {
+          "zh": "宋史·卷四百五十·忠義傳",
+          "en": "History of Song 450, Loyal and Righteous"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%AE%8B%E5%8F%B2/%E5%8D%B7450"
+      }
     },
     {
       "id": "h-zhang-gui",
@@ -2757,25 +3055,28 @@
         "en": "Autumn 1272"
       },
       "title": {
-        "zh": "張貴突圍戰死",
-        "en": "Zhang Gui's breakout fails"
+        "zh": "張貴東下突圍戰死",
+        "en": "Zhang Gui breaks out downstream and is lost"
       },
       "desc": {
-        "zh": "張貴試圖再次突圍，與下游的宋軍會合。約定的援軍未到，他被俘後遇害。從此襄陽再無外援。",
-        "en": "Zhang Gui tries to break out downstream to meet a Song army. The promised help never comes; he is captured and killed. Xiangyang is now fully isolated."
+        "zh": "張貴出城，乘夜順流東下，約定郢州宋軍五千人在龍尾洲夾擊。逃卒洩密，郢兵又已後退三十里；在龍尾洲迎上來的是元軍戰船。張貴力戰被擒，不屈而死。",
+        "en": "Zhang Gui leaves the city and runs downstream by night to meet 5,000 Song troops from Yingzhou at Longweizhou. A deserter has betrayed the plan and the Song force has fallen back; the ships that come to meet him are Mongol. He is taken fighting and killed."
       },
       "sources": [
         {
           "ref": "宋史·忠義傳·張順、張貴"
+        },
+        {
+          "ref": "元史·阿朮傳"
         }
       ],
       "camera": {
         "target": [
-          36,
-          12
+          56,
+          8
         ],
-        "distance": 70,
-        "pitch": 34,
+        "distance": 62,
+        "pitch": 40,
         "yaw": 0
       },
       "units": [
@@ -2806,22 +3107,26 @@
         {
           "unit": "mongol-navy",
           "pos": [
-            53.0,
-            12.0
+            54.5,
+            15
           ],
-          "facing": 330,
+          "facing": 350,
           "formation": "line",
           "state": "fighting"
         },
         {
           "unit": "zhang-relief",
           "pos": [
-            42.0,
-            1.0
+            54.5,
+            14
           ],
           "facing": 120,
           "formation": "convoy",
-          "state": "destroyed"
+          "state": "destroyed",
+          "from": [
+            45,
+            -3
+          ]
         }
       ],
       "supply": [
@@ -2869,8 +3174,8 @@
             ]
           ],
           "label": {
-            "zh": "張貴突圍求援",
-            "en": "Zhang Gui's breakout"
+            "zh": "張貴東下突圍",
+            "en": "Zhang Gui breaks out"
           },
           "fails": true
         },
@@ -2961,6 +3266,32 @@
             "zh": "長圍 · 阿朮、劉整",
             "en": "The Long Ring · Aju & Liu Zheng"
           }
+        },
+        {
+          "faction": "mongol",
+          "path": [
+            [
+              49.2,
+              15.6
+            ],
+            [
+              55.5,
+              16.2
+            ],
+            [
+              62.4,
+              16
+            ]
+          ],
+          "style": "dotted",
+          "toward": [
+            48,
+            0
+          ],
+          "label": {
+            "zh": "元軍據龍尾洲",
+            "en": "Fleet in wait"
+          }
         }
       ],
       "zones": [
@@ -3067,7 +3398,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/wall-parapet.webp",
+          "caption": {
+            "zh": "今貌：襄陽城牆的垛口（2021）",
+            "en": "Today: battlements on Xiangyang’s wall (2021)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "軍船見火即前迎，及勢近欲合，則來舟皆北兵也。",
+        "en": "The warships saw the signal fire and came to meet them; only when they were close enough to join were the ships seen to be all northern troops.",
+        "ref": {
+          "zh": "宋史·卷四百五十·忠義傳",
+          "en": "History of Song 450, Loyal and Righteous"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%AE%8B%E5%8F%B2/%E5%8D%B7450"
+      }
     },
     {
       "id": "h-fancheng",
@@ -3256,68 +3606,68 @@
           "faction": "mongol",
           "path": [
             [
-              19.1,
-              9.5
+              16.8,
+              13.2
             ],
             [
-              17.9,
-              15.6
+              15.2,
+              16.8
             ],
             [
-              14.4,
-              20.8
+              11.0,
+              20.2
             ],
             [
-              9.2,
-              24.3
+              5.4,
+              22.3
             ],
             [
-              3.1,
-              25.5
+              0.4,
+              24.2
             ],
             [
-              -3.0,
-              24.3
+              -3.9,
+              22.7
             ],
             [
-              -8.2,
-              20.8
+              -6.9,
+              18.2
             ],
             [
-              -11.7,
-              15.6
+              -9.6,
+              13.4
             ],
             [
-              -12.9,
-              9.5
+              -11.4,
+              8.8
             ],
             [
-              -11.7,
-              3.4
+              -9.8,
+              5.0
             ],
             [
-              -8.2,
-              -1.8
+              -5.4,
+              1.8
             ],
             [
-              -3.0,
-              -5.3
+              -1.6,
+              -0.6
             ],
             [
-              3.1,
-              -6.5
+              2.8,
+              -2.7
             ],
             [
-              9.2,
-              -5.3
+              8.4,
+              -3.6
             ],
             [
-              14.4,
-              -1.8
+              11.6,
+              0.8
             ],
             [
-              17.9,
-              3.4
+              14.6,
+              7.2
             ]
           ],
           "closed": true,
@@ -3416,7 +3766,34 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/mongol-siege-1307.webp",
+          "caption": {
+            "zh": "約1307年《史集》插圖：蒙古軍以投石機攻城（畫的是西亞的城，不是樊城）",
+            "en": "Mongols besieging a city with a trebuchet, from Rashid al-Din’s history, c. 1307 (a West Asian city, not Fancheng)"
+          },
+          "kind": "art"
+        },
+        {
+          "file": "photos/fancheng-gate.webp",
+          "caption": {
+            "zh": "今貌：樊城城牆遺址，定中門（2015）",
+            "en": "Today: Dingzhong Gate, a remnant of Fancheng’s wall (2015)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "富率死士百人巷戰，死傷不可計，渴飲血水。",
+        "en": "Niu Fu led a hundred men sworn to die and fought from street to street. The dead and wounded were past counting; thirsty, they drank bloodied water.",
+        "ref": {
+          "zh": "宋史·卷四百五十·忠義傳",
+          "en": "History of Song 450, Loyal and Righteous"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%AE%8B%E5%8F%B2/%E5%8D%B7450"
+      }
     },
     {
       "id": "h-surrender",
@@ -3554,68 +3931,68 @@
           "faction": "mongol",
           "path": [
             [
-              19.1,
-              9.5
+              16.8,
+              13.2
             ],
             [
-              17.9,
-              15.6
+              15.2,
+              16.8
             ],
             [
-              14.4,
-              20.8
+              11.0,
+              20.2
             ],
             [
-              9.2,
-              24.3
+              5.4,
+              22.3
             ],
             [
-              3.1,
-              25.5
+              0.4,
+              24.2
             ],
             [
-              -3.0,
-              24.3
+              -3.9,
+              22.7
             ],
             [
-              -8.2,
-              20.8
+              -6.9,
+              18.2
             ],
             [
-              -11.7,
-              15.6
+              -9.6,
+              13.4
             ],
             [
-              -12.9,
-              9.5
+              -11.4,
+              8.8
             ],
             [
-              -11.7,
-              3.4
+              -9.8,
+              5.0
             ],
             [
-              -8.2,
-              -1.8
+              -5.4,
+              1.8
             ],
             [
-              -3.0,
-              -5.3
+              -1.6,
+              -0.6
             ],
             [
-              3.1,
-              -6.5
+              2.8,
+              -2.7
             ],
             [
-              9.2,
-              -5.3
+              8.4,
+              -3.6
             ],
             [
-              14.4,
-              -1.8
+              11.6,
+              0.8
             ],
             [
-              17.9,
-              3.4
+              14.6,
+              7.2
             ]
           ],
           "closed": true,
@@ -3669,7 +4046,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/wall-barbican.webp",
+          "caption": {
+            "zh": "今貌：襄陽城牆的甕城（2026）",
+            "en": "Today: a barbican on Xiangyang’s wall (2026)"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "機發，聲震天地，所擊無不摧陷，入地七尺。宋安撫呂文煥懼，以城降。",
+        "en": "When the engine was loosed the noise shook heaven and earth. Whatever it struck was smashed, and the stone went seven feet into the ground. The Song commander Lü Wenhuan was afraid, and surrendered the city.",
+        "ref": {
+          "zh": "元史·卷二百三·亦思馬因傳",
+          "en": "History of Yuan 203, Ismāʿīl"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7203"
+      }
     },
     {
       "id": "s-xiangyang-falls",
@@ -3805,68 +4201,68 @@
           "faction": "mongol",
           "path": [
             [
-              19.1,
-              9.5
+              16.8,
+              13.2
             ],
             [
-              17.9,
-              15.6
+              15.2,
+              16.8
             ],
             [
-              14.4,
-              20.8
+              11.0,
+              20.2
             ],
             [
-              9.2,
-              24.3
+              5.4,
+              22.3
             ],
             [
-              3.1,
-              25.5
+              0.4,
+              24.2
             ],
             [
-              -3.0,
-              24.3
+              -3.9,
+              22.7
             ],
             [
-              -8.2,
-              20.8
+              -6.9,
+              18.2
             ],
             [
-              -11.7,
-              15.6
+              -9.6,
+              13.4
             ],
             [
-              -12.9,
-              9.5
+              -11.4,
+              8.8
             ],
             [
-              -11.7,
-              3.4
+              -9.8,
+              5.0
             ],
             [
-              -8.2,
-              -1.8
+              -5.4,
+              1.8
             ],
             [
-              -3.0,
-              -5.3
+              -1.6,
+              -0.6
             ],
             [
-              3.1,
-              -6.5
+              2.8,
+              -2.7
             ],
             [
-              9.2,
-              -5.3
+              8.4,
+              -3.6
             ],
             [
-              14.4,
-              -1.8
+              11.6,
+              0.8
             ],
             [
-              17.9,
-              3.4
+              14.6,
+              7.2
             ]
           ],
           "closed": true,
@@ -3899,7 +4295,26 @@
             ]
           ]
         }
-      ]
+      ],
+      "pictures": [
+        {
+          "file": "photos/wall-outside.webp",
+          "caption": {
+            "zh": "今貌：襄陽城牆（2026）；現存城牆多為後世重修",
+            "en": "Today: Xiangyang’s wall (2026), much rebuilt since the siege"
+          },
+          "kind": "photo"
+        }
+      ],
+      "quote": {
+        "text": "襄守將呂文煥懼而出降。",
+        "en": "Lü Wenhuan, the commander of Xiangyang, was afraid, and came out to surrender.",
+        "ref": {
+          "zh": "元史·卷一百二十八·阿朮傳",
+          "en": "History of Yuan 128, Aju"
+        },
+        "url": "https://zh.wikisource.org/wiki/%E5%85%83%E5%8F%B2/%E5%8D%B7128"
+      }
     }
   ]
 }

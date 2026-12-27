@@ -24,6 +24,19 @@ const Source = z.object({
   url: z.string().url().optional(),
 })
 
+/** A passage of a primary source in the original words, with our own translation. Only texts out of copyright. */
+export const Quote = z.object({ text: z.string().min(1), en: z.string().min(1), ref: L10n, url: z.string().url() })
+export type Quote = z.infer<typeof Quote>
+
+/** A picture in the side panel (app/public/<file>); its author and licence are in content/credits.json. */
+export const Picture = z.object({
+  file: z.string(),
+  caption: L10n,
+  /** photo: the place today or in an old photograph; art: a historical picture; ai: made up by an image generator. */
+  kind: z.enum(['photo', 'art', 'ai']),
+})
+export type Picture = z.infer<typeof Picture>
+
 const Strength = z.object({
   min: z.number().int().nonnegative(),
   max: z.number().int().nonnegative(),
@@ -47,6 +60,8 @@ const Unit = z.object({
 const UnitSnapshot = z.object({
   unit: z.string(),
   pos: Vec2,
+  /** A fleet running a blockade: where it sets out in this phase; it breaks through towards `pos`, or is lost on the way. */
+  from: Vec2.optional(),
   facing: z.number().default(0), // degrees, 0 = north (-z), clockwise
   formation: Formation.default('line'),
   state: z.enum(['idle', 'moving', 'fighting', 'routed', 'destroyed', 'surrendered']).default('idle'),
@@ -100,6 +115,8 @@ export const Phase = z.object({
   title: L10n,
   desc: L10n,
   sources: z.array(Source).default([]),
+  pictures: z.array(Picture).default([]),
+  quote: Quote.optional(),
   camera: Camera,
   units: z.array(UnitSnapshot),
   supply: z.array(SupplyState).default([]),
@@ -162,6 +179,7 @@ const Person = z.object({
   role: L10n,
   mode: Mode, // 'story' = fictional person, 'both' = real person who also appears in the story
   bio: L10n,
+  portrait: Picture.optional(),
 })
 
 export const Battle = z.object({
@@ -177,7 +195,7 @@ export const Battle = z.object({
     /** Script of the characters on unit banners, matched to the period (see BannerSpec.script). */
     bannerScript: z.enum(['li', 'fangsong', 'kai']).default('kai'),
   }),
-  background: z.array(z.object({ heading: L10n, body: L10n })),
+  background: z.array(z.object({ heading: L10n, body: L10n, picture: Picture.optional(), quote: Quote.optional() })),
   factions: z.array(Faction).min(1),
   people: z.array(Person).default([]),
   units: z.array(Unit),
@@ -209,7 +227,7 @@ export const Battle = z.object({
   }),
   phases: z.array(Phase).min(1),
   story: z
-    .object({ work: L10n, creator: L10n, divergences: z.array(z.object({ story: L10n, history: L10n })) })
+    .object({ work: L10n, creator: L10n, divergences: z.array(z.object({ story: L10n, history: L10n, picture: Picture.optional(), quote: Quote.optional() })) })
     .optional(),
 })
 export type Battle = z.infer<typeof Battle>

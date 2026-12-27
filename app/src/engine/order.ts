@@ -127,12 +127,12 @@ export function armyOrder(formation: Formation, n: number, horse: number): Post[
 
 /**
  * Arms for the blocks of a siege line, from how far out each stands: foot behind their bank nearest the
- * walls, bows among them, horse outside to ride down a sally or a relief. `ring` holds (x, z) pairs.
+ * walls (or by `depth`, how far behind the front it is), bows among them, horse outside to ride down a sally or a relief. `ring` holds (x, z) pairs.
  */
-export function siegeRoles(ring: Float32Array, n: number, horse: number): { role: number; flag: boolean }[] {
+export function siegeRoles(ring: Float32Array, n: number, horse: number, depth?: number[]): { role: number; flag: boolean }[] {
   let [cx, cz] = [0, 0]
   for (let i = 0; i < n; i++) [cx, cz] = [cx + ring[i * 2] / n, cz + ring[i * 2 + 1] / n]
-  const order = Array.from({ length: n }, (_, i) => ({ i, r: Math.hypot(ring[i * 2] - cx, ring[i * 2 + 1] - cz) })).sort((a, b) => a.r - b.r)
+  const order = Array.from({ length: n }, (_, i) => ({ i, r: depth?.[i] ?? Math.hypot(ring[i * 2] - cx, ring[i * 2 + 1] - cz) })).sort((a, b) => a.r - b.r)
   const out = Array.from({ length: n }, () => ({ role: ROLE.foot as number, flag: false }))
   const mounted = Math.round(n * horse)
   order.forEach(({ i }, k) => {

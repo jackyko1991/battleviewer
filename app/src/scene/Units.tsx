@@ -1,7 +1,11 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { warships } from './boats'
 import { flagMaterial, uWind } from './wind'
 import { riverPath as channelPath } from '../engine/roads'
-import { type Fairway, fairway } from '../engine/fleet'
+import { siegeLines } from '../engine/siege'
+import { inRing } from '../engine/city'
+import { type Fairway, fairway, meetings } from '../engine/fleet'
+import { SeaFire } from './SeaFire'
 import { armyOrder, fleetKinds, fleetOrder, fleetRanks, ROLE, SHIP, siegeRoles } from '../engine/order'
 import { Standards } from './Standards'
 import { buildingMaterial } from './buildings'
@@ -13,7 +17,7 @@ import { BLOCK_SPACING, blocksFor, formationSlots, garrisonSlots, hash, MAX_BLOC
 import { useViewer } from '../state/store'
 import { detailScale, wallHeight } from './World'
 import { drawChar } from '../ui/banner'
-import { nearestOnPolyline, type HeightFn, riverPath } from '../engine/terrain'
+import { distToPolyline, nearestOnPolyline, type HeightFn, riverPath } from '../engine/terrain'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 import { type Fit, useModelParts } from './InstancedModel'
@@ -21,6 +25,19 @@ import { FORM, Masses } from './Masses'
 
 type Unit = Battle['units'][number]
 type State = Phase['units'][number]['state']
+
+/** Water between two fighting fleets' vans, and how far a squadron runs in past its own (map units). */
+const GAP = 2
+const CHARGE = 8.5
+type Fight = {
+  at: [number, number]
+  stakes: { x: number; z: number; up: number }[] // a bar across the river, broken where ships have forced it
+  run?: { at: number; to: number; dir: number; lat: Float32Array; bank: number; flank: Set<number>; done: number; begin: () => void; bearing: number }
+  met: boolean // the first shots are exchanged
+  clock: number // seconds since
+  loose: number // volleys due
+  sides: { st: number; n: number; dir: number; home: Float32Array; waves: { ships: number[]; charge: boolean; wait: number }[]; press: number; lost: number }[]
+}
 
 /**
  * Stage A "refined wargame" units: every block is a rounded token with an upright
@@ -111,10 +128,12 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
   const allowed = useMemo(() => {
     const wl = battle.terrain.waterLevel
     const walled = battle.structures.filter((s) => s.kind === 'city')
+    // a town is as its walls run, not the box round them: there is open ground outside a slanting wall
+    const rings = walled.map((s) => s.outline?.map((p): [number, number] => [s.pos[0] + p[0], s.pos[1] + p[1]]) ?? null)
     const round = [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]
     return {
       land: (x: number, z: number) =>
-        round.every(([dx, dz]) => height(x + dx, z + dz) > wl + 0.02) && !walled.some((s) => Math.abs(x - s.pos[0]) < s.size[0] / 2 + 0.4 && Math.abs(z - s.pos[1]) < s.size[1] / 2 + 0.4),
+        round.every(([dx, dz]) => height(x + dx, z + dz) > wl + 0.02) && !walled.some((s, i) => Math.abs(x - s.pos[0]) < s.size[0] / 2 + 0.4 && Math.abs(z - s.pos[1]) < s.size[1] / 2 + 0.4 && (!rings[i] || inRing(x, z, rings[i]) || distToPolyline(x, z, [...rings[i], rings[i][0]]) < 0.4)),
       water: (x: number, z: number, big = 1.5) => round.every(([dx, dz]) => height(x + dx * 0.5 * big, z + dz * 0.5 * big) < wl - 0.02),
     }
   }, [battle, height])
@@ -145,8 +164,12 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       mark: new Uint8Array(n), // carries a standard: 1 a division's, 2 the general's
       last: new Float32Array(n * 5).fill(NaN), // pose the figures were last laid out for
       first: true,
+      fights: [] as Fight[],
+      hit: new Uint8Array(n), // ships that have been shot at in this fight
     }
   }, [layout, all.length])
+  const fire = useMemo(() => new SeaFire(), [])
+  useEffect(() => () => fire.dispose(), [fire])
 
   // per figure set: [2k] faction-coloured parts (coat, shield), [2k + 1] fixed-colour parts (head, helmet, legs, spear)
   const figMeshes = useRef<(THREE.InstancedMesh | null)[]>([])
@@ -218,12 +241,21 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       const ordered = K.real && s && !walls && (u.type === 'infantry' || u.type === 'cavalry')
       const horse = u.type === 'cavalry' ? 1 : (battle.factions.find((f) => f.id === u.faction)?.cavalryShare ?? 0)
       let posts: { role: number; flag?: boolean }[] | null = null
+      // true scale: lines that follow the walls of every town the army lies about
+      const towns = ring && ordered ? standing.flatMap((t) => (t.kind === 'city' && t.outline && Math.abs(s.pos[0] - t.pos[0]) < t.size[0] / 2 + 1 && Math.abs(s.pos[1] - t.pos[1]) < t.size[1] / 2 + 1 ? [{ ...t, outline: t.outline }] : [])) : []
+      const lines = towns.length ? siegeLines(towns, n, (x, z) => height(x, z) < battle.terrain.waterLevel, allowed.land) : null
       sim.mark.fill(0, st, st + n)
       sim.unitKind[ui] = !s ? 0 : ring || walls ? 2 : 1
       sim.unitMoving[ui] = s?.state === 'moving' ? 1 : 0
       sim.unitYaw[ui] = (-(s?.facing ?? 0) * Math.PI) / 180
       if (walls) garrisonSlots(s.pos, n, standing, sim.slots, K.slot)
-      else if (ring) {
+      else if (ring && lines?.length === n) {
+        lines.forEach((q, k) => sim.slots.set([q.x - s.pos[0], q.z - s.pos[1]], k * 2))
+        posts = siegeRoles(sim.slots, n, horse, lines.map((q) => q.depth))
+        const hq = lines[Math.max(0, posts.findIndex((q) => q.role === ROLE.command))]
+        sim.unitTgt[ui * 3] = hq.x
+        sim.unitTgt[ui * 3 + 1] = hq.z
+      } else if (ring) {
         // world-aligned ring around the besieged structure; banner/label sit on the side facing
         // away from the nearest other structure, so they don't land on a neighbouring city
         const r = siegeRing(s.pos, n, standing, sim.slots, K.slot, K.real && u.type !== 'ship' ? allowed.land : undefined)
@@ -328,7 +360,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
               : formation === 'garrison'
               ? Math.atan2(-lx, -lz)
               : formation === 'siege-ring'
-                ? Math.atan2(lx, lz) + (posts?.[k].role === ROLE.light ? Math.PI : 0)
+                ? (lines?.length === n ? lines[k].yaw : Math.atan2(lx, lz)) + (posts?.[k].role === ROLE.light ? Math.PI : 0)
                 : yaw + hash(b) * 0.15
           sim.tgt[b * 4 + 3] = 1
         } else {
@@ -345,6 +377,61 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         sim.last[b * 5] = NaN // re-lay its figures
       }
     })
+    // enemy fleets within reach of each other close and fight (fightOn); the rest keep their stations
+    sim.fights = []
+    sim.hit.fill(0)
+    fire.clear()
+    if (way) {
+      const fleets = all.flatMap((u, unit) => {
+        const s = snap.get(u.id)
+        return s && u.type === 'ship' ? [{ unit, faction: u.faction, state: s.state, s: way.find(s.pos[0], s.pos[1]).s }] : []
+      })
+      const marks = phase.arrows.filter((a) => a.style === 'target').map((a) => way.find(...a.path[a.path.length - 1]).s)
+      for (const m of meetings(fleets, marks)) {
+        const runner = [m.a, m.b].find((ui) => snap.get(all[ui].id)!.from)
+        if (runner !== undefined) {
+          const guard = runner === m.a ? m.b : m.a
+          sim.fights.push(blockade(runner, guard, snap.get(all[runner].id)!, snap.get(all[guard].id)!))
+          continue
+        }
+        const p = way.at(m.at)
+        sim.fights.push({
+          at: [p.x, p.z],
+          stakes: [],
+          met: false,
+          clock: 0,
+          loose: 0,
+          sides: ([m.a, m.b] as const).map((ui, side) => {
+            const s = snap.get(all[ui].id)!
+            const [st, n, dir] = [layout.start[ui], layout.count[ui], m.toward[side]]
+            const kinds = Array.from(layout.shipKind.subarray(st, st + n))
+            fleetOrder(way, m.at, 0, dir, kinds, s.formation, s.state === 'routed' ? 0.35 : 0, sim.slots)
+            let van = -Infinity
+            for (let k = 0; k < n; k++) van = Math.max(van, sim.slots[k * 2] * dir)
+            const home = new Float32Array(n)
+            for (let k = 0; k < n; k++) {
+              home[k] = m.at - dir * (GAP + van - sim.slots[k * 2] * dir)
+              sim.sail[(st + k) * 4 + 3] = sim.slots[k * 2 + 1]
+              sim.head[st + k] = dir
+              sim.tSink[st + k] = 0
+              // the phase opens as they close, just out of bowshot: a long haul from the last station is not the story
+              const o = (st + k) * 4
+              const start = home[k] - dir * 1.6
+              if (sim.first || Math.abs(sim.sail[o] - start) > 3) {
+                sim.sail[o] = start
+                sim.sail[o + 1] = sim.sail[o + 3]
+                if (!sim.first) sim.cur[o + 3] = 0.05 // coming into sight, not leaping there
+                sim.cur[(st + k) * 4 + 2] = Math.atan2(-p.tx * dir, -p.tz * dir)
+              }
+            }
+            // squadrons go in by turns, the first at once; a beaten fleet does not press so far; laden ships stay out of it
+            const waves = fleetRanks(kinds, s.formation).map((r, i) => ({ ships: r.ships.filter((k) => kinds[k] !== SHIP.grain).map((k) => st + k), charge: i % 2 === 0, wait: 0 }))
+            const lost = s.state === 'destroyed' ? 1 : s.state === 'routed' ? 0.22 : 0
+            return { st, n, dir, home, waves, press: s.state === 'routed' ? 0.7 : 1, lost }
+          }),
+        })
+      }
+    }
     for (const r of [...ships.current.filter((_, i) => i % 2 === 0), ...figMeshes.current.filter((_, i) => i % 2 === 0)]) if (r?.instanceColor) r.instanceColor.needsUpdate = true
     if (sim.first) {
       const yaws = sim.cur.slice()
@@ -354,7 +441,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       sim.sink.set(sim.tSink)
       sim.first = false
     }
-  }, [phase, all, layout, sim, factionColor, battle.structures, battle.terrain, height, allowed, K, way])
+  }, [phase, all, layout, sim, factionColor, battle.structures, battle.terrain, height, allowed, K, way, fire])
 
   const m = useMemo(() => new THREE.Matrix4(), [])
   const q = useMemo(() => new THREE.Quaternion(), [])
@@ -402,6 +489,131 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     }
   }
 
+  /**
+   * A blockade to be run: one fleet comes along the river in close order; the other has barred it with stakes and
+   * cable and lies across it bank to bank, and its fast boats wait under the bank to strike the flank.
+   */
+  const blockade = (ri: number, gi: number, rs: Phase['units'][number], gs: Phase['units'][number]): Fight => {
+    const w = way!
+    const { sail, cur } = sim
+    const [from, to, at] = [w.find(...rs.from!).s, w.find(...rs.pos).s, w.find(...gs.pos).s]
+    const dir = to >= from ? 1 : -1
+    const p = w.at(at)
+    const kindsOf = (ui: number) => Array.from(layout.shipKind.subarray(layout.start[ui], layout.start[ui] + layout.count[ui]))
+    const run = { st: layout.start[ri], n: layout.count[ri], dir, home: new Float32Array(layout.count[ri]), waves: [], press: 1, lost: rs.state === 'destroyed' ? 1 : 0.12 }
+    const bar = { st: layout.start[gi], n: layout.count[gi], dir: -dir, home: new Float32Array(layout.count[gi]), waves: [], press: 1, lost: 0 }
+    // the flank attack comes from the bank its arrow is on
+    const arrow = phase.arrows.find((a) => a.style === 'target' && a.faction === all[gi].faction)
+    const bank = arrow && w.find(...arrow.path[0]).lat > 0 ? 1 : -1
+    const kinds = kindsOf(gi)
+    const flank = kinds.flatMap((k, i) => (k === SHIP.fast || k === SHIP.ram ? [i] : []))
+    const line = kinds.flatMap((k, i) => (k === SHIP.fast || k === SHIP.ram ? [] : [i]))
+    const lat = new Float32Array(layout.total)
+    fleetOrder(w, from, 0, dir, kindsOf(ri), rs.formation, 0, sim.slots)
+    for (let k = 0; k < run.n; k++) {
+      run.home[k] = sim.slots[k * 2]
+      lat[run.st + k] = sim.slots[k * 2 + 1]
+    }
+    const abreast = 13
+    line.forEach((i, k) => {
+      const row = Math.floor(k / abreast)
+      const m = Math.min(abreast, line.length - row * abreast)
+      const s = at + dir * (1.1 + row * 1.1)
+      const q = w.at(s)
+      bar.home[i] = s
+      lat[bar.st + i] = -q.left + ((k % abreast) + 0.5 + (row % 2) * 0.2) * ((q.left + q.right) / m)
+    })
+    flank.forEach((i, k) => {
+      const s = at - dir * (1.4 + Math.floor(k / 3) * 0.75)
+      const q = w.at(s)
+      bar.home[i] = s
+      lat[bar.st + i] = bank * ((bank > 0 ? q.right : q.left) - 0.2 - (k % 3) * 0.65)
+    })
+    // stakes and cable from bank to bank
+    const stakes: Fight['stakes'] = []
+    for (const side of [-1, 1])
+      for (let r = side > 0 ? 0 : 0.42; r < 14; r += 0.42) {
+        const [x, z] = [p.x - p.tz * r * side, p.z + p.tx * r * side]
+        if (height(x, z) > battle.terrain.waterLevel) break
+        stakes.push({ x, z, up: 1 })
+      }
+    const begin = () => {
+      for (const q of [run, bar])
+        for (let k = 0; k < q.n; k++) {
+          const b = q.st + k
+          const o = b * 4
+          sail[o] = sail[o + 2] = q.home[k]
+          sail[o + 1] = sail[o + 3] = lat[b]
+          sim.pace[b * 2] = 0
+          sim.head[b] = q.dir
+          sim.tSink[b] = sim.sink[b] = sim.hit[b] = 0
+          const a = w.at(sail[o])
+          cur[o + 2] = Math.atan2(-a.tx * q.dir, -a.tz * q.dir)
+          cur[o + 3] = 0.05
+          sim.tgt[o + 3] = 1
+        }
+      for (const q of stakes) q.up = 1
+    }
+    begin()
+    return { at: [p.x, p.z], met: false, clock: 0, loose: 0, sides: [run, bar], stakes, run: { at, to, dir, lat, bank, flank: new Set(flank.map((i) => bar.st + i)), done: 0, begin, bearing: Math.atan2(p.tx, p.tz) } }
+  }
+
+  /** The orders of a blockade, given anew each frame. */
+  const runBlockade = (f: Fight, dt: number, limit: number) => {
+    const { sail, pace, cur } = sim
+    const { at, to, dir, lat, bank, flank, begin } = f.run!
+    const [run, bar] = f.sides
+    let [van, rear, mid, m] = [-Infinity, Infinity, 0, 0]
+    let left = 0
+    const go = to - (run.home.reduce((a, b) => a + b, 0) / run.n || 0)
+    for (let k = 0; k < run.n; k++) {
+      const b = run.st + k
+      if (sim.tSink[b]) continue
+      const o = b * 4
+      sail[o + 2] = run.home[k] + go
+      sail[o + 3] = lat[b]
+      left += Math.abs(sail[o + 2] - sail[o])
+      const s = sail[o] * dir
+      van = Math.max(van, s)
+      rear = Math.min(rear, s)
+      mid += s
+      m++
+      // hacking through the cable and the press of ships is slow; clear of them they run
+      pace[b * 2 + 1] = limit * (Math.abs(s - at * dir) < 2 ? 0.65 : 1.3)
+      for (const q of f.stakes) if (q.up && Math.hypot(q.x - cur[o], q.z - cur[o + 1]) < 0.4) q.up = 0
+    }
+    mid /= m || 1
+    const near = m > 0 && van > at * dir - 5
+    const through = m > 0 && rear > at * dir + 3
+    for (let k = 0; k < bar.n; k++) {
+      const b = bar.st + k
+      const o = b * 4
+      pace[b * 2 + 1] = limit * (through ? 1 : 0.9)
+      if (through) {
+        // too late: they turn and give chase, but not under the walls
+        const s = Math.min(rear - 2 - (hash(b) + 0.5) * 5, at * dir + 14)
+        sail[o + 2] = Math.max(s, bar.home[k] * dir) * dir
+        sail[o + 3] = lat[b] * 0.6
+      } else if (near && flank.has(b)) {
+        // out from under the bank into their side, across and back again
+        const out = Math.sin(f.clock * 0.42 + hash(b * 1.9) * 2.4) > -0.25
+        sail[o + 2] = (mid + hash(b * 4.1) * (van - rear + 2.5)) * dir
+        sail[o + 3] = out ? -bank * (0.4 + (hash(b * 7.3) + 0.5) * 2) : bank * (2.4 + hash(b * 7.3))
+      } else {
+        sail[o + 2] = bar.home[k]
+        sail[o + 3] = lat[b]
+      }
+    }
+    // it is told again from the start a while after it is decided
+    if (m === 0 || left / m < 1.5) f.run!.done += dt
+    if (f.run!.done > 9) for (const q of f.sides) for (let k = 0; k < q.n; k++) sim.tgt[(q.st + k) * 4 + 3] = 0
+    if (f.run!.done > 11.5) {
+      f.run!.done = f.clock = 0
+      f.met = false
+      begin()
+    }
+  }
+
   /** Move ship b along the river towards its station, bow the way it goes. */
   const sailOn = (b: number, dt: number) => {
     const { sail, pace, cur } = sim
@@ -411,18 +623,113 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     const want = Math.sign(left) * Math.min(pace[b * 2 + 1], Math.abs(left) * 0.35)
     pace[b * 2] += (want - pace[b * 2]) * (1 - Math.exp(-dt * 0.9))
     sail[o] += pace[b * 2] * dt
-    sail[o + 1] += (sail[o + 3] - sail[o + 1]) * (1 - Math.exp(-dt * 0.25))
+    const most = Math.max(pace[b * 2 + 1], 0.05) * dt
+    const over = THREE.MathUtils.clamp((sail[o + 3] - sail[o + 1]) * (1 - Math.exp(-dt * 0.8)), -most, most)
+    sail[o + 1] += over
     const a = way!.at(sail[o])
     const lat = THREE.MathUtils.clamp(sail[o + 1], -a.left, a.right)
     cur[o] = a.x - a.tz * lat
     cur[o + 1] = a.z + a.tx * lat
     const dir = Math.abs(left) > 1.2 ? Math.sign(left) : sim.head[b]
-    let turn = Math.atan2(-a.tx * dir, -a.tz * dir) - cur[o + 2]
+    // bow the way she moves, also when that is across the stream
+    const [ahead, abeam] = [Math.max(Math.abs(pace[b * 2]), 0.04) * dir, over / Math.max(dt, 1e-4)]
+    let turn = Math.atan2(-(a.tx * ahead - a.tz * abeam), -(a.tz * ahead + a.tx * abeam)) - cur[o + 2]
     turn = Math.atan2(Math.sin(turn), Math.cos(turn))
     cur[o + 2] += turn * (1 - Math.exp(-dt * 0.7))
   }
 
+  /**
+   * A fight on the river: by turns each squadron runs in through the enemy's line and wheels home, and both
+   * sides shoot as they pass. Ships keep off each other. Those that are lost take fire, and go down one by one.
+   */
+  const fightOn = (f: Fight, dt: number, camera: THREE.Camera) => {
+    const { sail, pace, cur } = sim
+    if (f.met) f.clock += dt // nothing burns before the first volley
+    const wl = battle.terrain.waterLevel
+    // as with the supply boats: calm on the screen from any height
+    const limit = THREE.MathUtils.clamp(Math.hypot(camera.position.x - f.at[0], camera.position.y, camera.position.z - f.at[1]) * 0.0085, 0.07, 0.6)
+    const down = (b: number) => sim.tSink[b] === 1
+    const alive: number[][] = [[], []]
+    if (f.run) runBlockade(f, dt, limit)
+    f.sides.forEach((q, side) => {
+      for (const w of q.waves) {
+        let left = 0
+        let m = 0
+        for (const b of w.ships) {
+          if (down(b)) continue
+          sail[b * 4 + 2] = q.home[b - q.st] + (w.charge ? q.dir * CHARGE * q.press : 0)
+          left += Math.abs(sail[b * 4 + 2] - sail[b * 4])
+          m++
+        }
+        if (m && left / m < 0.8 && (w.wait += dt) > 1.5) {
+          w.charge = !w.charge
+          w.wait = 0
+        }
+      }
+      for (let k = 0; k < q.n; k++) {
+        const b = q.st + k
+        const o = b * 4
+        const fate = hash(b * 3.7) + 0.5 // 0..1, which ships are lost and when
+        const struck = sim.hit[b] === 1 || f.clock > 50
+        if (fate < q.lost && struck && f.clock > 14 + (fate / q.lost) * 55) sim.tSink[b] = 1
+        // the lost burn before they go down, and what is left of them after; a few on either side are alight and fight on
+        const alight = struck && (fate < q.lost ? f.clock > 5 + (fate / q.lost) * 45 && (!down(b) || k % 3 === 0) : fate > 0.86 && f.clock > 4)
+        if (alight && Math.random() < dt * 5) {
+          const spread = () => (Math.random() - 0.5) * 0.1
+          fire.burst([cur[o] + spread(), wl + 0.03, cur[o + 1] + spread()], 0.13 + Math.random() * 0.07, 2.4, uWind.value)
+        }
+        if (down(b)) {
+          sail[o + 2] = sail[o]
+          pace[b * 2 + 1] = 0
+          continue
+        }
+        if (!f.run) {
+          if (!q.waves.some((w) => w.ships.includes(b))) sail[o + 2] = q.home[k]
+          pace[b * 2 + 1] = limit * (0.85 + 0.3 * fate)
+        }
+        alive[side].push(b)
+      }
+    })
+    const near = alive.flat()
+    for (let i = 0; i < near.length; i++)
+      for (let j = i + 1; j < near.length; j++) {
+        const [a, b] = [near[i] * 4, near[j] * 4]
+        const ds = sail[a] - sail[b]
+        const dl = sail[a + 1] - sail[b + 1]
+        const d = Math.hypot(ds * 0.7, dl)
+        if (d > 0.75) continue
+        const push = (0.75 - d) * dt * 1.4 * (dl >= 0 ? 1 : -1)
+        sail[a + 1] += push
+        sail[b + 1] -= push
+      }
+    // volleys: some ship looses at the nearest enemy, a handful of arrows at a time
+    f.loose += dt * 7
+    for (; f.loose > 1; f.loose--) {
+      const side = Math.random() < 0.5 ? 0 : 1
+      const [own, foe] = [alive[side], alive[1 - side]]
+      if (!own.length || !foe.length) continue
+      const a = own[Math.floor(Math.random() * own.length)] * 4
+      let to = -1
+      let best = 4.5
+      for (const b of foe) {
+        const d = Math.hypot(cur[b * 4] - cur[a], cur[b * 4 + 1] - cur[a + 1])
+        if (d < best) [best, to] = [d, b * 4]
+      }
+      if (to < 0) continue
+      f.met = true
+      sim.hit[to / 4] = 1
+      const spread = () => (Math.random() - 0.5) * 0.3
+      for (let k = 0; k < 4; k++) {
+        const hit: [number, number, number] = [cur[to] + spread(), wl + 0.04, cur[to + 1] + spread()]
+        const lands = fire.loose([cur[a] + spread() * 0.4, wl + 0.06, cur[a + 1] + spread() * 0.4], hit, k * 0.07)
+        if (k === 0 && Math.random() < 0.3) fire.burst(hit, 0.12, 1.8, uWind.value, lands)
+      }
+    }
+  }
+
   useFrame(({ camera }, dt) => {
+    for (const f of sim.fights) fightOn(f, Math.min(dt, 0.1), camera)
+    fire.tick(Math.min(dt, 0.1), sim.fights.length > 0)
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * (K.real ? 1 : 2.2)) // slow enough to watch a line wheel into a ring
     const { cur, tgt } = sim
     let dirty = false
@@ -550,6 +857,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
             ))
           : null,
       )}
+      <primitive object={fire.group} />
+      <Boom fights={() => sim.fights} y={battle.terrain.waterLevel} />
       {K.real && <Standards n={n} sim={sim} ship={layout.ship} height={height} waterLevel={battle.terrain.waterLevel} wallTop={wallTopH} allowed={(b, x, z) => sim.onWall[b] === 1 || (layout.ship[b] ? allowed.water(x, z, 1) : allowed.land(x, z))} />}
       <Footprints all={all} layout={layout} sim={sim} height={height} waterLevel={battle.terrain.waterLevel} factionColor={factionColor} k={K.slot} />
       {all.map((u, ui) => (
@@ -1087,4 +1396,38 @@ function tugGeometry() {
     )
   }
   return { head, hair: mergeGeoms(strands) }
+}
+
+const STAKES = 80
+/** The bar of a blockade: driven stakes with an iron cable slung between them. */
+function Boom({ fights, y }: { fights: () => Fight[]; y: number }) {
+  const mesh = useRef<THREE.InstancedMesh>(null!)
+  const { geo, mat } = useMemo(() => {
+    const stake = new THREE.CylinderGeometry(0.018, 0.024, 0.2, 6).translate(0, 0.03, 0).toNonIndexed()
+    const cable = new THREE.TorusGeometry(0.26, 0.008, 4, 10, Math.PI * 0.62).rotateZ(Math.PI * 1.19).translate(0.21, 0.29, 0).toNonIndexed()
+    const paint = (g: THREE.BufferGeometry, c: string) => {
+      const [k, n] = [new THREE.Color(c), g.attributes.position.count]
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [k.r, k.g, k.b][i % 3]), 3))
+      return g
+    }
+    return { geo: mergeGeometries([paint(stake, '#5b432b'), paint(cable, '#2b2a2a')]), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) }
+  }, [])
+  useEffect(() => () => void (geo.dispose(), mat.dispose()), [geo, mat])
+  const v = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
+  useFrame(({ camera }) => {
+    let n = 0
+    for (const f of fights()) {
+      if (!f.run) continue
+      const grow = THREE.MathUtils.clamp(Math.hypot(camera.position.x - f.at[0], camera.position.y, camera.position.z - f.at[1]) / 16, 1, 3)
+      v.q.setFromAxisAngle(v.up, f.run.bearing)
+      for (const q of f.stakes) {
+        if (!q.up || n >= STAKES) continue
+        mesh.current.setMatrixAt(n++, v.m.compose(v.p.set(q.x, y, q.z), v.q, v.s.set(1, grow, grow)))
+      }
+    }
+    mesh.current.count = n
+    mesh.current.visible = n > 0
+    mesh.current.instanceMatrix.needsUpdate = n > 0
+  })
+  return <instancedMesh ref={mesh} args={[geo, mat, STAKES]} frustumCulled={false} castShadow />
 }

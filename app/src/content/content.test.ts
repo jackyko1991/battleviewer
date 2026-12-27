@@ -60,6 +60,11 @@ describe('catalog', async () => {
       expect(fs.existsSync(path.join(root, 'app/public', w.art))).toBe(true)
       expect(credited.has(`app/public/${w.art}`)).toBe(true)
     }
+    for (const dir of ['photos', 'people'])
+      for (const f of fs.readdirSync(path.join(root, 'app/public', dir))) expect(credited.has(`app/public/${dir}/${f}`), f).toBe(true)
+    // every picture a battle shows is there
+    for (const b of battles)
+      for (const m of JSON.stringify(b).matchAll(/"file":"([^"]+)"/g)) expect(fs.existsSync(path.join(root, 'app/public', m[1])), m[1]).toBe(true)
     for (const f of fs.readdirSync(path.join(root, 'app/public/art'))) expect(credited.has(`app/public/art/${f}`)).toBe(true)
     // pipeline models (pipeline/normalize_assets.py) need a credit too
     const models = path.join(root, 'app/public/assets/models')

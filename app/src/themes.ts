@@ -16,7 +16,9 @@ export interface Theme {
 }
 
 const CJK_NEUTRAL = "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif"
-const CJK_BRUSH = "'LXGW WenKai TC', 'Kaiti TC', 'STKaiti', 'DFKai-SB', serif"
+/** Song-Yuan pages: a brush face for headings and a clear one for text. Yuji Mai is a Japanese font; WenKai fills in the characters it lacks. */
+const CJK_BRUSH = "'Yuji Mai', 'LXGW WenKai TC', 'Kaiti TC', 'STKaiti', 'DFKai-SB', serif"
+const CJK_TEXT = "'Chiron Hei HK', 'PingFang TC', 'Microsoft JhengHei', sans-serif"
 
 export const themes = {
   atlas: {
@@ -34,8 +36,8 @@ export const themes = {
     ink: '#2b2520',
     inkSoft: '#5d5247',
     accent: '#b5432f',
-    body: `'Cormorant Garamond', ${CJK_BRUSH}`,
-    display: `'Cinzel', ${CJK_BRUSH}`,
+    body: `'Alegreya', ${CJK_TEXT}`,
+    display: `'Alegreya', ${CJK_BRUSH}`,
   },
   parchment: {
     paper: '#e8d8b5',

@@ -172,6 +172,78 @@
       "style": "plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
       "style_reference": "Total War: Three Kingdoms encampment and siege art (looked at for mood and scale only, never an input image)",
       "use": "concept only: the models are built in code (app/src/scene/camp.ts)"
+    },
+    {
+      "name": "portrait_lu_wenhuan",
+      "title": {
+        "zh": "呂文煥畫像",
+        "en": "Portrait of Lü Wenhuan"
+      },
+      "prompt": "a weary but resolute Southern Song Chinese general in his forties, lean face, short black beard and moustache, dark tired eyes, steel lamellar armour with red cloth collar and a Song iron helmet with a red tassel and neck guard, a grey city wall blurred behind him",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_aju",
+      "title": {
+        "zh": "阿朮畫像",
+        "en": "Portrait of Aju"
+      },
+      "prompt": "a Mongol commander in his thirties, broad weathered face, thin moustache and small beard, braided hair loops behind the ears, fur-trimmed Mongol helmet with a spike, blue deel robe under dark lamellar armour, calm hunter's gaze, centred, empty plain dark brown smoky background",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_liu_zheng",
+      "title": {
+        "zh": "劉整畫像",
+        "en": "Portrait of Liu Zheng"
+      },
+      "prompt": "a stern northern Chinese general about sixty years old who serves the Mongols, grey-streaked beard, scarred cheek, shrewd narrowed eyes, blue Mongol style robe over iron scale armour, plain iron helmet, centred, empty plain dark grey misty background",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_zhang_brothers",
+      "title": {
+        "zh": "張順、張貴畫像",
+        "en": "Portrait of Zhang Shun and Zhang Gui"
+      },
+      "prompt": "two tough Chinese militia leaders side by side, not brothers in face: one short, stocky and bearded, the other tall and lean, red headbands, simple leather and paper armour over rough hemp clothes, one holds an axe, the other a crossbow, red lantern light on their faces, night river behind them",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_ismail",
+      "title": {
+        "zh": "亦思馬因畫像",
+        "en": "Portrait of Ismail"
+      },
+      "prompt": "a Persian siege engineer of the 13th century about fifty years old, long dark beard with grey, intelligent eyes, white turban, patterned Ilkhanid robe in brown and teal, holding a wooden set square and a rolled drawing, the timber beam of a counterweight trebuchet blurred behind him",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_mongke",
+      "title": {
+        "zh": "蒙哥畫像",
+        "en": "Portrait of Mongke Khan"
+      },
+      "prompt": "a Mongol Great Khan about fifty years old, heavy strong face, thin grey moustache and chin beard, hair in looped braids behind the ears, white and gold brocade robe, soft fur-brimmed Mongol hat, stern commanding expression, felt and gold tent interior behind him",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_guo_jing",
+      "title": {
+        "zh": "郭靖想像圖",
+        "en": "Imagined portrait of Guo Jing"
+      },
+      "prompt": "a sturdy honest Chinese martial hero in his fifties, broad square face, thick eyebrows, short greying beard, plain brown and grey cloth robe with a fur collar, topknot tied with a simple cloth, steadfast kind expression, city battlements at dusk behind him",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
+    },
+    {
+      "name": "portrait_yang_guo",
+      "title": {
+        "zh": "楊過想像圖",
+        "en": "Imagined portrait of Yang Guo"
+      },
+      "prompt": "a handsome melancholy Chinese swordsman in his thirties, long black hair with grey at the temples blowing in the wind, dark blue plain robe, one empty sleeve, a heavy plain black iron sword on his back, misty mountains behind him",
+      "style": "head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame"
     }
   ],
   "textures": [

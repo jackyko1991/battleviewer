@@ -34,7 +34,7 @@ export function fairway(path: Vec2[], water: (x: number, z: number) => boolean):
   const room = (side: number) => {
     const w = p.map((q, i) => {
       let r = 0
-      while (r < 6 && water(q[0] - t[i][1] * side * (r + 0.1), q[1] + t[i][0] * side * (r + 0.1))) r += 0.1
+      while (r < 9 && water(q[0] - t[i][1] * side * (r + 0.1), q[1] + t[i][0] * side * (r + 0.1))) r += 0.1
       return Math.max(0, r - MARGIN)
     })
     // the narrowest within a ship's length or three, then eased, so a line of ships closes up in good time
@@ -64,4 +64,26 @@ export function fairway(path: Vec2[], water: (x: number, z: number) => boolean):
     return { s: best * STEP, lat: (x - p[best][0]) * -t[best][1] + (z - p[best][1]) * t[best][0] }
   }
   return { length: (n - 1) * STEP, at, find }
+}
+
+export type Fleet = { unit: number; faction: string; state?: string; s: number }
+/** Two fleets at blows: where on the river they meet, and which way each has the other (+1 down the path). */
+export type Meeting = { a: number; b: number; at: number; toward: [number, number] }
+
+/** How far apart along the river (map units) two fleets may lie and still be in the same fight. */
+const REACH = 45
+
+/** The fights of a phase. They meet at an objective marked near by (`marks`, by distance along the river), or half way. */
+export function meetings(fleets: Fleet[], marks: number[]): Meeting[] {
+  const out: Meeting[] = []
+  fleets.forEach((a, i) =>
+    fleets.slice(i + 1).forEach((b) => {
+      if (a.faction === b.faction || (a.state !== 'fighting' && b.state !== 'fighting') || Math.abs(a.s - b.s) > REACH) return
+      const [lo, hi] = [Math.min(a.s, b.s) - 12, Math.max(a.s, b.s) + 12]
+      const mark = marks.find((m) => m > lo && m < hi)
+      const dir = b.s >= a.s ? 1 : -1
+      out.push({ a: a.unit, b: b.unit, at: mark ?? (a.s + b.s) / 2, toward: [dir, -dir] })
+    }),
+  )
+  return out
 }

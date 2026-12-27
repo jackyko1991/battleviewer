@@ -17,6 +17,9 @@ and which are our own reading. The blocks show how an army stood, not the positi
 By 1268 much of the army before Xiangyang was foot raised in north China, so the siege lines are mostly foot with
 bows behind the spears. The exact share of each arm is **inferred**.
 
+The siege lines follow the walls and the outer bank of the moat round both cities, deepest opposite the gates, with
+the gate roads left open and horse and reserves behind. The river sides are left to the fleet. This layout is **inferred**.
+
 ## Song army
 
 Spears in front, bows and crossbows behind, horse on the wings, after 吳璘's 疊陣 (宋史 卷366). Garrison troops stand
@@ -35,7 +38,14 @@ on the walls. Shares of each arm are **inferred**.
 
 - **Zhang Shun and Zhang Gui, 1272.** 宋史 卷450 gives 100 light boats, three lashed as one 舫, 3,000 men, drawn up in
   a square (方陳), Zhang Gui in front and Zhang Shun behind. We draw 33 rafts in a square.
+  They come **from upstream, into the city** (元史 卷128: 自上流入襄陽), so the fleet starts west of the bar and runs east.
+  The Mongol line lies bank to bank behind cables and stakes (鐵縆、攢杙), and fast boats strike the flank. The side
+  attack is our staging: the sources say only that the northern fleet covered the river.
+- **Zhang Gui's second run, 1272.** **Out of the city, downstream**, to meet 5,000 Song troops at 龍尾洲. They had fallen
+  back 30 li; the ships waiting there were Mongol, and none of his get through.
 - **Liu Zheng's fleet.** 元史 卷161 gives 5,000 ships and 70,000 men trained. One drawn ship stands for many.
+- **The fights on the river** are staged: squadrons take turns to run through the enemy line and wheel back, ships that
+  are hit may burn, and a fleet recorded as destroyed is lost ship by ship. The course of the fighting is **inferred**.
 - **Mongol ships in action.** 元史 卷128 has two wings shooting while the centre attacks; the fleet has a centre and wings.
 
 ## Camps

@@ -1,3 +1,4 @@
+import { Figure, Portrait, QuoteBlock } from './Exhibits'
 import { Environment } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -211,13 +212,13 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
       <footer className="timeline">
         <div className="transport">
           <button onClick={() => goTo(Math.max(0, idx - 1))} aria-label={t('prev')} disabled={idx === 0}>
-            ◀
+            <i className="sym">◀</i>
           </button>
           <button className="play" onClick={() => setPlaying(!playing)}>
-            {playing ? `❚❚ ${t('pause')}` : `▶ ${t('play')}`}
+            <i className="sym">{playing ? '❚❚' : '▶'}</i> {t(playing ? 'pause' : 'play')}
           </button>
           <button onClick={() => goTo(Math.min(phases.length - 1, idx + 1))} aria-label={t('next')} disabled={idx >= phases.length - 1}>
-            ▶
+            <i className="sym">▶</i>
           </button>
         </div>
         <ol className="phases">
@@ -277,6 +278,10 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
             </div>
             <h2>{l(phase.title)}</h2>
             <p>{l(phase.desc)}</p>
+            {phase.quote && <QuoteBlock q={phase.quote} />}
+            {phase.pictures.map((p) => (
+              <Figure key={p.file} p={p} />
+            ))}
             <h4>{t('units')}</h4>
             <ul className="unit-list">
               {phase.units.map((s) => {
@@ -318,6 +323,8 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
               <section key={s.heading.en}>
                 <h3>{l(s.heading)}</h3>
                 <p>{l(s.body)}</p>
+                {s.quote && <QuoteBlock q={s.quote} />}
+                {s.picture && <Figure p={s.picture} />}
               </section>
             ))}
           </article>
@@ -328,12 +335,15 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
               .filter((p) => mode === 'story' || p.mode !== 'story')
               .map((p) => (
                 <li key={p.id}>
-                  <div className="p-head">
-                    <b>{l(p.name)}</b>
-                    <ConfidenceBadge c={p.mode === 'story' ? 'fiction' : 'sourced'} />
+                  {p.portrait && <Portrait p={p.portrait} name={l(p.name)} />}
+                  <div className="p-text">
+                    <div className="p-head">
+                      <b>{l(p.name)}</b>
+                      <ConfidenceBadge c={p.mode === 'story' ? 'fiction' : 'sourced'} />
+                    </div>
+                    <small>{l(p.role)}</small>
+                    <p>{l(p.bio)}</p>
                   </div>
-                  <small>{l(p.role)}</small>
-                  <p>{l(p.bio)}</p>
                 </li>
               ))}
           </ul>
@@ -351,14 +361,22 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
                   <th>{t('inHistory')}</th>
                 </tr>
               </thead>
-              <tbody>
-                {battle.story.divergences.map((d, i) => (
-                  <tr key={i}>
+              {battle.story.divergences.map((d, i) => (
+                <tbody key={i}>
+                  <tr>
                     <td>{l(d.story)}</td>
                     <td>{l(d.history)}</td>
                   </tr>
-                ))}
-              </tbody>
+                  {(d.quote || d.picture) && (
+                    <tr className="evidence">
+                      <td colSpan={2}>
+                        {d.quote && <QuoteBlock q={d.quote} />}
+                        {d.picture && <Figure p={d.picture} />}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              ))}
             </table>
           </article>
         )}

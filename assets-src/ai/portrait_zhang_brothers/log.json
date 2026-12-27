@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T16:27:36",
+    "step": "concept",
+    "tool": "flux",
+    "space": "black-forest-labs/FLUX.1-schnell",
+    "seed": 1,
+    "prompt": "two tough Chinese militia leaders side by side, not brothers in face: one short, stocky and bearded, the other tall and lean, red headbands, simple leather and paper armour over rough hemp clothes, one holds an axe, the other a crossbow, red lantern light on their faces, night river behind them. head and shoulders portrait in the manner of a hand-painted Chinese historical war game officer portrait: fine ink line, rich gouache and oil colour, dramatic side light, dark smoky warm background with faint ink-wash texture, expressive dignified face, historically plausible 13th century dress, no text, no lettering, no watermark, no frame",
+    "out": "concept-s1.webp"
+  }
+]

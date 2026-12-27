@@ -27,6 +27,8 @@ const ui = {
   people: { zh: '人物', en: 'People' },
   compare: { zh: '史實與故事', en: 'History vs Story' },
   sources: { zh: '史料出處', en: 'Sources' },
+  aiImagined: { zh: 'AI 想像圖', en: 'AI-imagined' },
+  oldPicture: { zh: '後世畫像', en: 'Later picture' },
   units: { zh: '部隊', en: 'Forces' },
   strength: { zh: '兵力', en: 'Strength' },
   draft: { zh: '草稿：內容待考證', en: 'Draft: content still being verified' },
