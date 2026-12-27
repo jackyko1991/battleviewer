@@ -40,6 +40,8 @@ const Unit = z.object({
   strength: Strength,
   /** The unit's standard on the map: a character banner (旗) or a horsetail tug. Default: the faction's. */
   standard: z.enum(['char', 'tug']).optional(),
+  /** Fleets: how many hulls are drawn and what they are (default: from its strength, a war fleet). */
+  fleet: z.object({ ships: z.number().int().min(1).max(72), make: z.enum(['war', 'relief', 'rafts']) }).optional(),
 })
 
 const UnitSnapshot = z.object({
@@ -115,6 +117,11 @@ const SupplyRoute = z.object({
   name: L10n,
   path: z.array(Vec2).min(2),
   throughput: z.number().min(0).max(1),
+  /**
+   * Where the goods go from the route's end (or anywhere on it): 'road' finds its way over the ground, 'street'
+   * runs as drawn, through a gate, over a bridge (hidden once that structure is gone), down a camp's lane.
+   */
+  branches: z.array(z.object({ kind: z.enum(['road', 'street']), path: z.array(Vec2).min(2), over: z.string().optional() })).default([]),
   /** the place the route comes from, marked on the map at its root (often just off the map edge) */
   from: L10n.optional(),
 })
@@ -216,6 +223,7 @@ export function validateBattleRefs(b: Battle): string[] {
   const factionIds = new Set(b.factions.map((f) => f.id))
   const routeIds = new Set(b.supplyRoutes.map((r) => r.id))
   const structIds = new Set(b.structures.map((s) => s.id))
+  for (const r of b.supplyRoutes) for (const q of r.branches) if (q.over && !structIds.has(q.over)) errs.push(`route ${r.id}: branch over unknown ${q.over}`)
   const phaseById = new Map(b.phases.map((p) => [p.id, p]))
 
   if (phaseById.size !== b.phases.length) errs.push('duplicate phase id')

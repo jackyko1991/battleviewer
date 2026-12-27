@@ -13,7 +13,7 @@ The painted battlefield never shows the 2016 image (modern cities, roads, reserv
   app/public/terrain/<battle>-sat.jpg     2048 px modern imagery, lightly graded: the viewer's optional
         "modern satellite" layer, to compare the battlefield with today
   app/public/terrain/<battle>-water.png   1024 px traced river (true, varying width, sandbars and
-        islands): signed distance to the shore, 8-bit, 128 + 12 * map units (+ = water)
+        islands): signed distance to the shore, 8-bit, 128 + 48 * map units (+ = water)
 
 Input: data/raw/imagery/<battle>/imagery.jpg (build_battle_imagery.py), the battle's DEM and its
 river geometry (content/battles/<battle>/battle.json). Water is traced as smooth, teal, low-lying
@@ -114,10 +114,52 @@ def trace_water(img, near, rel):
     return w | small[hl]
 
 
-def save_sdf(path, water, n_out=1024, k=12.0):
+# where a river leaves the map: the imagery's trace fades out just short of the edge, which would leave a
+# dry strip round the river's end. Its last stretch is drawn on past the edge: path (map units), half-width
+EXITS = {"xiangyang": [([(23.5, 113.5), (32.5, 121.5), (45.0, 133.0)], 4.6)]}
+
+
+def tidy(river, name):
+    """A bank a river could have cut: spurs, nibbles and slivers of the per-pixel trace are smoothed away
+    (about 100 m), specks of island and stray ponds dropped, and the river runs right off the map."""
+    n = river.shape[0]
+    u = n / 260  # pixels per map unit
+    w = river.copy()
+    k = int(np.ceil(1.0 * u))
+    w[:, :k] = w[:, k : k + 1]  # the west edge, where the Han comes in
+    c = (np.arange(n) + 0.5) / u - 130
+    X, Z = np.meshgrid(c, c)
+    for path, half in EXITS.get(name, []):
+        for (ax, az), (bx, bz) in zip(path[:-1], path[1:]):
+            vx, vz = bx - ax, bz - az
+            t = np.clip(((X - ax) * vx + (Z - az) * vz) / (vx * vx + vz * vz), 0, 1)
+            w |= np.hypot(X - (ax + t * vx), Z - (az + t * vz)) < half
+    # distance-based closing then opening: round, unlike a square structuring element
+    def grow(m, r):
+        return distance_transform_edt(~m) <= r * u
+    def shrink(m, r):
+        return distance_transform_edt(m) > r * u
+    pad = lambda m: np.pad(m, 40, mode="edge")
+    w = shrink(grow(pad(w), 1.1), 1.1)
+    # side arms under ~250 m wide go, except along the charted rivers (their narrows are real)
+    charted = pad(distance_transform_edt(~river_mask(name, n)) < 1.5 * u)
+    w = grow(shrink(w, 1.25), 1.25) | (grow(shrink(w, 0.4), 0.4) & charted)
+    w = gaussian_filter(w.astype(np.float32), 0.8 * u) > 0.5
+    w = w[40:-40, 40:-40]
+    lab, _ = label(w)
+    size = np.bincount(lab.ravel())
+    size[0] = 0
+    w = lab == size.argmax()
+    isl, _ = label(~w)
+    size = np.bincount(isl.ravel())
+    return w | (size[isl] < 5 * u * u)  # islands under 5 ha are bars, not islands
+
+
+def save_sdf(path, water, n_out=1024, k=48.0):
     """Signed distance to the shore in map units (+ in the water), 8-bit: v = 128 + d * k."""
     px = 260 / water.shape[0]
     d = distance_transform_edt(water) * px - distance_transform_edt(~water) * px
+    d = gaussian_filter(d, 0.35 / px)  # an even line: no pixel steps left in the shore
     d = zoom(d, n_out / water.shape[0], order=1)
     save(path, (128 + d * k) / 255, fmt="PNG")
 
@@ -171,7 +213,7 @@ def main(name="xiangyang"):
     img = zoom(src, (0.5, 0.5, 1), order=1)  # 2048 px, 12.7 m/px
     n = img.shape[0]
     rel = dem_height(name, n)
-    river = trace_water(img, river_mask(name, n), rel)
+    river = tidy(trace_water(img, river_mask(name, n), rel), name)
     water = river | river_mask(name, n, main=False)  # + narrow side streams and the moat, by path
     lum, exg, water, built = classify(img, water)
     rural = ~built & ~water

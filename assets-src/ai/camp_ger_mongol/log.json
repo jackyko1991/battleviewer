@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T13:20:41",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 3,
+    "prompt": "a set of four 13th century Mongol felt gers of different sizes and decoration: a plain grey herder's ger, a white soldier's ger with rope bindings and a flap over the smoke hole, a blue-patterned officer's ger with a painted wooden door, and a very large white and gold royal ger with a pointed neck chimney and embroidered appliqué felt; low round lattice walls, shallow domed roofs. plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
+    "out": "concept-s3.png"
+  }
+]

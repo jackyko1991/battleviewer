@@ -128,6 +128,50 @@
       "prompt": "Chinese single-span stone arch bridge over a stream, hump-backed, grey stone blocks, low stone balustrades along both sides, wide steps at each end",
       "tool": "trellis",
       "concept_pick": "concept-s32.png"
+    },
+    {
+      "name": "camp_mongol_overview",
+      "title": {
+        "zh": "蒙古大營",
+        "en": "Mongol army base camp"
+      },
+      "prompt": "wide aerial concept painting, high three-quarter view, of a 13th century Mongol army base camp on a green river plain in China: hundreds of round white and grey felt gers standing in concentric rings (kuriyen) with wide lanes between them, at the centre a huge white and gold trimmed commander's ger on a low platform before an open parade ground with tall horsehair tug standards, long lines of tethered horses, herds of sheep and horses at the edge, rows of ox carts and big two-wheeled wagons parked as a barrier, an outer earth rampart with a ditch, a palisade of rough timber, timber watchtowers and gates with blue banners, smoke of cooking fires, muted historical colours, painterly game concept art, soft morning haze",
+      "style": "",
+      "style_reference": "Total War: Three Kingdoms encampment and siege art (looked at for mood and scale only, never an input image)",
+      "use": "concept only: the models are built in code (app/src/scene/camp.ts)"
+    },
+    {
+      "name": "camp_ger_mongol",
+      "title": {
+        "zh": "蒙古氈帳",
+        "en": "Mongol felt gers"
+      },
+      "prompt": "a set of four 13th century Mongol felt gers of different sizes and decoration: a plain grey herder's ger, a white soldier's ger with rope bindings and a flap over the smoke hole, a blue-patterned officer's ger with a painted wooden door, and a very large white and gold royal ger with a pointed neck chimney and embroidered appliqué felt; low round lattice walls, shallow domed roofs",
+      "style": "plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
+      "style_reference": "Total War: Three Kingdoms encampment and siege art (looked at for mood and scale only, never an input image)",
+      "use": "concept only: the models are built in code (app/src/scene/camp.ts)"
+    },
+    {
+      "name": "camp_gate_mongol",
+      "title": {
+        "zh": "蒙古營門",
+        "en": "Mongol camp gate"
+      },
+      "prompt": "a 13th century Mongol siege camp gate: an earth rampart with a sharpened timber palisade, a gate of heavy rough timber posts with a lookout platform above, two square timber watchtowers on stilts with hide and felt screens and thatched roofs, tall poles with black and white horsehair tug standards and blue swallowtail banners, a leather and timber barrier",
+      "style": "plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
+      "style_reference": "Total War: Three Kingdoms encampment and siege art (looked at for mood and scale only, never an input image)",
+      "use": "concept only: the models are built in code (app/src/scene/camp.ts)"
+    },
+    {
+      "name": "camp_wagon_mongol",
+      "title": {
+        "zh": "蒙古帳車與輜重",
+        "en": "Mongol wagons and pack animals"
+      },
+      "prompt": "13th century Mongol supply train: a large wagon with a white felt ger mounted on its bed drawn by a row of oxen, a high two-wheeled ox cart loaded with grain sacks under felt, a pack mule with two panniers, a Bactrian camel with bundles, a packhorse led by a man in a deel robe",
+      "style": "plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
+      "style_reference": "Total War: Three Kingdoms encampment and siege art (looked at for mood and scale only, never an input image)",
+      "use": "concept only: the models are built in code (app/src/scene/camp.ts)"
     }
   ],
   "textures": [

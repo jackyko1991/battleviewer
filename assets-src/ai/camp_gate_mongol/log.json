@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T13:21:52",
+    "step": "concept",
+    "tool": "flux-local",
+    "model": "dhairyashil/FLUX.1-schnell-mflux-4bit",
+    "seed": 3,
+    "prompt": "a 13th century Mongol siege camp gate: an earth rampart with a sharpened timber palisade, a gate of heavy rough timber posts with a lookout platform above, two square timber watchtowers on stilts with hide and felt screens and thatched roofs, tall poles with black and white horsehair tug standards and blue swallowtail banners, a leather and timber barrier. plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
+    "out": "concept-s3.png"
+  }
+]

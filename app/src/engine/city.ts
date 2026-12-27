@@ -12,15 +12,18 @@ export type CityGate = { x: number; z: number; rot: number; edge: number; nx: nu
 
 type CityLike = { pos: number[]; size: number[]; rotation?: number; outline?: number[][]; gates?: { at: number[]; barbican?: boolean }[] }
 
-/** Component scale with a DEM (true-scale ground): structures are drawn at this 'heroic' scale. */
-export const DETAIL_REAL = 0.3
+/**
+ * Component scale with a DEM: true scale. One map unit is 100 m; the city wall is modelled 1.6 high, so
+ * 0.0625 makes it 10 m (as measured in Total War: Three Kingdoms, and near the real wall's ~11 m).
+ */
+export const DETAIL_REAL = 0.0625
 
 /** Barbican depth out from the wall line, in gate units (multiplied by gateScale). */
-export const BARBICAN_DEPTH = 3.0
+export const BARBICAN_DEPTH = 5.2
 /** Half the width of the barbican's outer gate opening, in gate units. */
-export const BARBICAN_GATE = 0.55
+export const BARBICAN_GATE = 0.9
 /** Half the barbican's width, in gate units. */
-export const BARBICAN_HALF = 2.0
+export const BARBICAN_HALF = 3.2
 
 /** Gatehouse scale: heroic scale (e < 1, with a DEM), else small towns get smaller gatehouses. */
 export const gateScaleOf = (w: number, d: number, e: number) => (e < 1 ? e : Math.min(1, Math.min(w, d) / 15))
@@ -105,4 +108,28 @@ export function barbicanFootprint(s: CityLike, g: CityGate, gateScale: number): 
   const hw = (BARBICAN_HALF + 0.3) * k
   const dp = (BARBICAN_DEPTH + 0.15) * k
   return [corner(-hw, 0), corner(hw, 0), corner(hw, dp), corner(-hw, dp)]
+}
+
+/** Where a bridge meets the banks: its run along its own z axis, trimmed to just past the water's edge, and both ends on the map. */
+export function bridgeSpan(s: CityLike, height: (x: number, z: number) => number, wl: number): { from: number; to: number; ends: [P2, P2] } {
+  const reach = (dir: 1 | -1) => {
+    for (let r = 0.2; r < s.size[1] / 2 + 1.5; r += 0.02) {
+      const [x, z] = toWorld(s, 0, dir * r)
+      if (height(x, z) > wl + 0.05) return dir * (r + 0.14)
+    }
+    return (dir * s.size[1]) / 2
+  }
+  const [from, to] = [reach(-1), reach(1)]
+  return { from, to, ends: [toWorld(s, 0, from), toWorld(s, 0, to)] }
+}
+
+/** Is (x, z) inside the closed ring? */
+export function inRing(x: number, z: number, poly: [number, number][]) {
+  let c = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]
+    const [xj, zj] = poly[j]
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
+  }
+  return c
 }

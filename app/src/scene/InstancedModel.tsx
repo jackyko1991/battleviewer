@@ -208,3 +208,41 @@ function splitModel(scene: THREE.Group, info: ModelInfo, { s, y = 0 }: { s: numb
   }
   return { tinted: build(T), fixed: build(F), info }
 }
+
+/**
+ * Models as plain parts one unit tall (or `per` wide), textures kept, for LodField: one list of parts per
+ * name, or null until all have loaded.
+ */
+export function useSolidModels(names: string[], fit: 'height' | 'width' = 'height'): { geometry: THREE.BufferGeometry; material: THREE.Material }[][] | null {
+  const manifest = useModelManifest()
+  const [out, setOut] = useState<{ geometry: THREE.BufferGeometry; material: THREE.Material }[][] | null>(null)
+  useEffect(() => {
+    if (!manifest || !names.length || names.some((n) => !manifest[n])) return
+    let live = true
+    Promise.all(names.map(loadScene)).then(
+      (scenes) => {
+        if (!live) return
+        setOut(
+          scenes.map((scene, i) => {
+            const info = manifest[names[i]]
+            const k = 1 / (fit === 'height' ? info.height : info.footprint[0])
+            const parts: { geometry: THREE.BufferGeometry; material: THREE.Material }[] = []
+            scene.updateMatrixWorld(true)
+            scene.traverse((o) => {
+              const m = o as THREE.Mesh
+              if (!m.isMesh) return
+              const geometry = m.geometry.clone().applyMatrix4(m.matrixWorld).scale(k, k, k)
+              for (const mat of Array.isArray(m.material) ? m.material : [m.material]) parts.push({ geometry, material: mat })
+            })
+            return parts
+          }),
+        )
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [manifest, names, fit])
+  return out
+}

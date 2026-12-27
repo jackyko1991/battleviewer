@@ -1,7 +1,10 @@
+import { MongolCamp } from './Camps'
+import { uWind, Wind } from './wind'
 import { Html } from '@react-three/drei'
-import { type ThreeElements } from '@react-three/fiber'
+import { type ThreeElements, useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 import { distToPolyline, fbm, RELIEF_X, riverPath, type HeightFn } from '../engine/terrain'
@@ -13,9 +16,11 @@ import { ModelOr, useModelManifest, type Instance } from './InstancedModel'
 import { Water } from './Water'
 import { coverAt, useLandCover, useSatellite, type LandCover } from './landcover'
 import { groundPaint, tacticalLayers } from './tactical'
-import { HouseSet, pickKind, type HouseItem, type HouseKind } from './Houses'
+import { buildingMaterial, HOUSE_M, plotFor, plotSize, temple, yamen, PLASTER, SKINS, cap } from './buildings'
+import { HouseField, HouseSet, pickKind, type HouseItem } from './Houses'
+import { cityGate, floatingBridge, MAIN_GATE, OUTER_GATE, type GateSpec as GateModel, Kit } from './kit'
 import { buildCityWall, type WallRun, type WallTower } from './cityWall'
-import { BARBICAN_DEPTH, BARBICAN_GATE, BARBICAN_HALF, cityPlan, DETAIL_REAL as CITY_DETAIL_REAL, gateScaleOf } from '../engine/city'
+import { bridgeSpan, BARBICAN_DEPTH, BARBICAN_GATE, BARBICAN_HALF, cityPlan, DETAIL_REAL as CITY_DETAIL_REAL, gateScaleOf, inRing } from '../engine/city'
 import { useViewer } from '../state/store'
 
 /* ------------------------------------------------------------------ */
@@ -57,7 +62,7 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
       const slope = 1 - nrm.getY(i) // 0 flat .. 1 vertical
       const n1 = fbm(x * 0.045, z * 0.045)
       const n2 = fbm(x * 0.21 + 7, z * 0.21 - 3, 3)
-      const sandTop = real ? 0.14 : 0.45
+      const sandTop = real ? 0.055 : 0.45
       // base by height: banks -> fields -> grass -> wooded hills
       if (rel < sandTop) c.copy(SAND)
       else if (rel < 2.2 * V) c.copy(FIELD).lerp(GRASS, THREE.MathUtils.clamp(0.5 + n1, 0, 1))
@@ -82,11 +87,15 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
       const z = pos.getZ(i)
       let sum = 0
       for (const [dx, dz] of ring) sum += height(THREE.MathUtils.clamp(x + dx, -w / 2, w / 2), THREE.MathUtils.clamp(z + dz, -d / 2, d / 2))
-      cav[i] = sum / ring.length - pos.getY(i)
+      cav[i] = (sum / ring.length - pos.getY(i)) * (real ? 3 / RELIEF_X : 1)
     }
     g.setAttribute('cavity', new THREE.BufferAttribute(cav, 1))
     return g
   }, [battle, height])
+
+  // drawn in tiles, so that ground out of view costs nothing
+  const tiles = useMemo(() => (real ? intoTiles(geom, 53) : [geom]), [geom, real])
+  useEffect(() => () => tiles.forEach((g) => g.dispose()), [tiles])
 
   const land = useLandCover(battle)
   const material = useMemo(() => groundMaterial(battle.meta.mapSize[0] / (real ? 1.7 : 7), land ?? null, battle.terrain.waterLevel), [battle, real, land])
@@ -101,8 +110,9 @@ export function Terrain({ battle, height }: { battle: Battle; height: HeightFn }
   if (land === undefined) return <Water battle={battle} height={height} /> // land cover still loading
   return (
     <>
-      <mesh geometry={geom} material={material} receiveShadow />
+      {tiles.map((g, i) => <mesh key={i} geometry={g} material={material} receiveShadow />)}
       <Water battle={battle} height={height} />
+      <Wind />
     </>
   )
 }
@@ -118,6 +128,31 @@ function gridLines(size: number, step: number, fine: [number, number][]) {
   }
   out.push(size / 2)
   return out
+}
+
+/** Cuts an indexed ground mesh into squares of `size` that share its vertices, each with its own bounds. */
+function intoTiles(g: THREE.BufferGeometry, size: number): THREE.BufferGeometry[] {
+  const pos = g.attributes.position
+  const idx = g.index!.array
+  const bins = new Map<string, number[]>()
+  for (let i = 0; i < idx.length; i += 3) {
+    const x = (pos.getX(idx[i]) + pos.getX(idx[i + 1]) + pos.getX(idx[i + 2])) / 3
+    const z = (pos.getZ(idx[i]) + pos.getZ(idx[i + 1]) + pos.getZ(idx[i + 2])) / 3
+    const k = `${Math.floor(x / size)},${Math.floor(z / size)}`
+    const b = bins.get(k)
+    if (b) b.push(idx[i], idx[i + 1], idx[i + 2])
+    else bins.set(k, [idx[i], idx[i + 1], idx[i + 2]])
+  }
+  const v = new THREE.Vector3()
+  return [...bins.values()].map((b) => {
+    const t = new THREE.BufferGeometry()
+    for (const [name, a] of Object.entries(g.attributes)) t.setAttribute(name, a)
+    t.setIndex(b)
+    t.boundingBox = new THREE.Box3()
+    for (const i of b) t.boundingBox.expandByPoint(v.fromBufferAttribute(pos, i))
+    t.boundingSphere = t.boundingBox.getBoundingSphere(new THREE.Sphere())
+    return t
+  })
 }
 
 /** The ground as a grid on the given lines, laid out as a turned PlaneGeometry (uv 0,1 at the north-west). */
@@ -167,6 +202,7 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
     sh.uniforms.zonesMap = { value: tac.zones.tex }
     sh.uniforms.linesMap = { value: tac.lines.tex }
     sh.uniforms.paintMap = { value: groundPaint().tex }
+    sh.uniforms.uWind = uWind
     sh.uniforms.uWl = { value: waterLevel }
     sh.uniforms.groundColour = tex.colour
     sh.uniforms.groundSurface = tex.surface
@@ -187,7 +223,7 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
     for (const c of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps'] as const)
       sh.fragmentShader = sh.fragmentShader.replace(`#include <${c}>`, THREE.ShaderChunk[c])
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray groundColour;\nuniform highp sampler2DArray groundSurface;\nuniform vec3 groundMean[6];\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform sampler2D roadFieldTex;\nuniform float uMapHalf;\nuniform float uLandHalf;\nuniform float uLayer;\nuniform float uWl;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray groundColour;\nuniform highp sampler2DArray groundSurface;\nuniform vec3 groundMean[6];\nuniform sampler2D tintMap;\nuniform sampler2D coverMap;\nuniform sampler2D satMap;\nuniform sampler2D zonesMap;\nuniform sampler2D linesMap;\nuniform sampler2D paintMap;\nuniform sampler2D fieldAtlas;\nuniform sampler2D roadFieldTex;\nuniform float uMapHalf;\nuniform float uLandHalf;\nuniform float uLayer;\nuniform vec4 uWind;\nuniform float uWl;\nvarying float vCav;\nvarying vec2 vLandUv;\nvarying float vRel;\nvarying vec3 vWN;')
       .replace(
         '#include <map_pars_fragment>',
         `#include <map_pars_fragment>
@@ -196,10 +232,22 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
         vec2 farUv(vec2 uv) { return mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.29 + vec2(0.37, 0.11); }
         float macroMix(vec2 uv) { return 0.4 + 0.35 * sin(uv.x * 0.41 + 1.3 * sin(uv.y * 0.23)) * sin(uv.y * 0.37 + 0.7); }
         vec4 layer2(sampler2DArray t, vec2 uv, float k, vec2 dx, vec2 dy) {
-          vec2 fx = mat2(0.8, -0.6, 0.6, 0.8) * dx * 0.29, fy = mat2(0.8, -0.6, 0.6, 0.8) * dy * 0.29;
-          return mix(textureGrad(t, vec3(uv, k), dx, dy), textureGrad(t, vec3(farUv(uv), k), fx, fy), macroMix(uv));
+          // the texture is redrawn four times finer each time the camera comes four times closer (down to a
+          // repeat of ~4 m), the two sizes either side of the current one cross-fading; each is turned, so
+          // no repeat lines up
+          float lv = clamp(0.5 * log2(0.008 / max(max(length(dx), length(dy)), 1e-7)), 0.0, 3.99);
+          float l0 = floor(lv);
+          float s0 = pow(4.0, l0), s1 = s0 * 4.0;
+          vec2 fx = mat2(0.8, -0.6, 0.6, 0.8) * dx * s1, fy = mat2(0.8, -0.6, 0.6, 0.8) * dy * s1;
+          vec2 fu = mat2(0.8, -0.6, 0.6, 0.8) * uv * s1 + vec2(0.37, 0.11) * (l0 + 1.0);
+          float odd = mod(l0, 2.0);
+          vec4 a = odd < 0.5 ? textureGrad(t, vec3(uv * s0, k), dx * s0, dy * s0) : textureGrad(t, vec3(mat2(0.8, -0.6, 0.6, 0.8) * uv * s0 + vec2(0.37, 0.11) * l0, k), mat2(0.8, -0.6, 0.6, 0.8) * dx * s0, mat2(0.8, -0.6, 0.6, 0.8) * dy * s0);
+          vec4 b = odd < 0.5 ? textureGrad(t, vec3(fu, k), fx, fy) : textureGrad(t, vec3(uv * s1, k), dx * s1, dy * s1);
+          return mix(a, b, smoothstep(0.25, 0.75, lv - l0));
         }
         vec4 gSurf = vec4(0.5, 0.5, 0.92, 1.0); // blended normal xy, roughness, occlusion
+        const float FIELD_K = 2.2; // field pattern: lots ~500 m across
+        const float M_PER_UNIT = ${(100 / RELIEF_X).toFixed(2)}; // metres of real height per unit drawn
         float gFade = 1.0;                      // detail strength: 1 close up, 0 far away
         float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vnoise(vec2 p) {
@@ -214,7 +262,7 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
         vec2 gdx = dFdx(vMapUv), gdy = dFdy(vMapUv);
         // texels per pixel: the detail goes once a repeat covers only a few dozen pixels
         gFade = 1.0 - smoothstep(0.012, 0.05, max(length(gdx), length(gdy)));
-        vec3 gwn = normalize(vWN);
+        vec3 gwn = normalize(vWN * vec3(${(3 / RELIEF_X).toFixed(2)}, 1.0, ${(3 / RELIEF_X).toFixed(2)})); // (the painting's thresholds are set for relief x3)
         float slope = 1.0 - gwn.y;
         // weights: 0 lush grass, 1 dry grass and stubble, 2 forest floor, 3 river mud, 4 bare earth, 5 cliff
         float gw[6];
@@ -227,11 +275,11 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
           vec3 tint = texture2D(tintMap, vLandUv).rgb;
           // the hills (岘山, 鹿門山 ...) are wooded to the top, as on today's imagery, also where the
           // traced cover is thin (quarried today)
-          float hillWood = smoothstep(35.0, 110.0, vRel * 33.3) * (1.0 - smoothstep(0.3, 0.6, cover.b));
+          float hillWood = smoothstep(35.0, 110.0, vRel * M_PER_UNIT) * (1.0 - smoothstep(0.3, 0.6, cover.b));
           wood = max(smoothstep(0.1, 0.7, cover.r), hillWood) * (1.0 - 0.6 * steepRock);
           // silt under the water (it shows through the shallows) and a ragged wet band above it
-          float edgeN = (vnoise(cwp * 1.9 + 9.0) - 0.5) * 0.05 + (vnoise(cwp * 7.0 + 3.0) - 0.5) * 0.025;
-          bank = (1.0 - smoothstep(0.02, 0.13, vRel + edgeN)) * smoothstep(0.05, 0.4, cover.b);
+          float edgeN = (vnoise(cwp * 1.9 + 9.0) - 0.5) * 0.02 + (vnoise(cwp * 7.0 + 3.0) - 0.5) * 0.012;
+          bank = (1.0 - smoothstep(0.012, 0.045, vRel + edgeN)) * smoothstep(0.05, 0.4, cover.b);
           float dryness = 1.0 - smoothstep(0.25, 0.85, cover.g + (patchN - 0.5) * 0.5);
         #else
           float dryness = smoothstep(0.35, 0.65, patchN);
@@ -283,7 +331,7 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
           pal[0] = vec3(0.080, 0.112, 0.022);
           pal[1] = vec3(0.205, 0.205, 0.055);
           pal[2] = mix(vec3(0.036, 0.066, 0.018), vec3(0.062, 0.070, 0.026), smoothstep(0.5, 0.85, vnoise(cwp * 0.9 + 3.7))) * (0.75 + 0.5 * cn);
-          pal[3] = mix(vec3(0.066, 0.056, 0.036), vec3(0.185, 0.155, 0.100), smoothstep(0.0, 0.085, vRel + edgeN));
+          pal[3] = mix(vec3(0.066, 0.056, 0.036), vec3(0.185, 0.155, 0.100), smoothstep(0.0, 0.035, vRel + edgeN));
           pal[4] = vec3(0.174, 0.138, 0.084);
           pal[5] = vec3(0.112, 0.108, 0.092);
           vec3 ground = mix(pal[i2], pal[i1], gb);
@@ -292,11 +340,11 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
           ground = mix(ground * mix(1.0, patchwork, flatOpen), tint, 0.12 * flatOpen);
           // slow drifts over kilometres: brightness, and damp greener or drier yellower ground
           float drift = vnoise(cwp * 0.05 + 8.0) * 0.6 + vnoise(cwp * 0.17 - 3.0) * 0.4;
-          ground *= 0.86 + 0.28 * drift;
+          ground *= 0.94 + 0.12 * drift;
           // broad patches of lusher and drier growth, a few hundred metres across: the fine grain is quiet,
           // so these carry the variety of the open ground
           float patches = smoothstep(0.38, 0.68, vnoise(cwp * 0.32 + 17.0) * 0.6 + vnoise(cwp * 0.8 - 6.0) * 0.4);
-          ground *= mix(vec3(1.0), mix(vec3(0.72, 0.90, 0.78), vec3(1.22, 1.12, 0.88), patches), 0.75 * flatOpen);
+          ground *= mix(vec3(1.0), mix(vec3(0.88, 0.97, 0.90), vec3(1.10, 1.05, 0.94), patches), 0.75 * flatOpen);
           ground *= mix(vec3(0.92, 1.03, 0.92), vec3(1.08, 1.0, 0.92), vnoise(cwp * 0.035 + 40.0));
           // farmland: the open, flat crop ground is cut into plots squared to the nearest road (the road
           // field), beyond a grass verge, each a rice paddy, a millet field or vegetable beds, with darker
@@ -305,6 +353,8 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
             vec2 wp = vec2(vLandUv.x * 2.0 - 1.0, (1.0 - vLandUv.y) * 2.0 - 1.0) * uLandHalf; // world x, z
             vec4 rf = texture2D(roadFieldTex, (wp + uMapHalf) / (2.0 * uMapHalf));
             float rd = rf.b * 24.0; // distance to the road
+            vec2 wm = wp;       // the map position; wp from here on is the field pattern's own, finer
+            wp *= FIELD_K;
             // domain warp: the parcels and fields are laid out on gently warped ground, so their borders
             // wander as real ones do instead of running ruler-straight (a broad sway and a finer wobble)
             vec2 wq = wp + (vec2(vnoise(wp * 0.09 + 11.3), vnoise(wp * 0.09 - 7.1)) - 0.5) * 3.2
@@ -338,7 +388,7 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
               }
             }
             vec2 region = gi + mo;
-            vec4 rr = texture2D(roadFieldTex, ((gp + mr) * 11.0 + uMapHalf) / (2.0 * uMapHalf));
+            vec4 rr = texture2D(roadFieldTex, ((gp + mr) * 11.0 / FIELD_K + uMapHalf) / (2.0 * uMapHalf));
             vec2 r2 = rr.rg * 2.0 - 1.0;
             float ra = 0.5 * atan(r2.y, r2.x);
             mat2 rot = mat2(cos(ra), -sin(ra), sin(ra), cos(ra));
@@ -413,26 +463,37 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
             dike = max(dike, lotLine * 0.8); // every lot border is at least a bank
             float hedge = max(lotLine * lotHedge, fieldHedge * 0.85) * (0.55 + 0.45 * smoothstep(0.25, 0.6, vnoise(wp * 1.3 + 4.0))); // with gaps
             // feathered by noise along woods, slopes and roads, so the fields fade raggedly into the verge
-            float farm = (1.0 - smoothstep(0.05 + 0.1 * mn, 0.35 + 0.15 * mn, wood)) * (1.0 - smoothstep(0.02 + 0.03 * mn, 0.1 + 0.06 * mn, 1.0 - normalize(vWN).y)) * (1.0 - smoothstep(0.15, 0.4, cover.b));
+            float farm = (1.0 - smoothstep(0.05 + 0.1 * mn, 0.35 + 0.15 * mn, wood)) * (1.0 - smoothstep(0.02 + 0.03 * mn, 0.1 + 0.06 * mn, 1.0 - gwn.y)) * (1.0 - smoothstep(0.15, 0.4, cover.b));
             farm *= smoothstep(0.15, 0.4, max(cover.g, 0.3)) * (uLayer < 0.5 ? 1.0 : 0.0);
-            farm *= smoothstep(0.16 + 0.15 * mn, 0.45 + 0.25 * mn, rd); // the verge along the road stays grass
+            farm *= smoothstep(0.08 + 0.05 * mn, 0.14 + 0.1 * mn, rd); // the verge along the road stays grass
             farm *= whole * (1.0 - bank);
             float gLum = dot(ground, vec3(0.2126, 0.7152, 0.0722));
-            vec3 fieldCol = mix(ground * clamp(dot(ft, vec3(0.2126, 0.7152, 0.0722)), 0.4, 1.8), ft * gLum, 0.45);
+            vec3 fieldCol = mix(ground * clamp(dot(ft, vec3(0.2126, 0.7152, 0.0722)), 0.72, 1.3), ft * gLum, 0.4);
             // macro variation over many fields at once: brightness, damp low ground (darker, greener) and
             // dry ground (yellower), so neighbouring fields read as one landscape, not a quilt
             float mac = vnoise(wp * 0.045 + 3.1) * 0.65 + vnoise(wp * 0.11 - 8.4) * 0.35;
-            fieldCol *= 0.86 + 0.28 * mac;
+            fieldCol *= 0.93 + 0.14 * mac;
             fieldCol = mix(fieldCol, fieldCol * vec3(0.84, 0.98, 0.8), smoothstep(0.5, 0.85, vnoise(wp * 0.03 + 20.0)) * 0.6);
             fieldCol = mix(fieldCol, fieldCol * vec3(1.12, 1.04, 0.84), smoothstep(0.5, 0.85, vnoise(wp * 0.03 - 20.0)) * 0.6);
-            ground = mix(ground, fieldCol, farm * 0.65);
-            ground = mix(ground, ground * vec3(0.7, 0.64, 0.52), dike * farm * 0.45);
-            ground = mix(ground, ground * vec3(0.42, 0.52, 0.3), hedge * farm * 0.8); // dark green: relative, the ground is already dark in linear
+            float farUp = smoothstep(20.0, 90.0, cameraPosition.y - uWl); // from high up the plots soften into the plain
+            ground = mix(ground, fieldCol, farm * mix(0.5, 0.42, farUp));
+            ground = mix(ground, ground * vec3(0.7, 0.64, 0.52), dike * farm * mix(0.45, 0.2, farUp));
+            ground = mix(ground, ground * vec3(0.42, 0.52, 0.3), hedge * farm * mix(0.8, 0.45, farUp)); // dark green: relative, the ground is already dark in linear
+          }
+          // the wind over grass and standing crops: pale fronts running downwind, seen from low down
+          {
+            float low = 1.0 - smoothstep(9.0, 38.0, cameraPosition.y - uWl);
+            if (low > 0.0) {
+              vec2 here = vec2(vLandUv.x * 2.0 - 1.0, (1.0 - vLandUv.y) * 2.0 - 1.0) * uLandHalf;
+              vec2 wq = vec2(dot(here, uWind.xy), dot(here, vec2(-uWind.y, uWind.x)));
+              float front = vnoise(vec2(wq.x * 1.5 - uWind.z * 0.85, wq.y * 0.5)) * 0.6 + vnoise(vec2(wq.x * 4.6 - uWind.z * 2.1, wq.y * 1.5 + 7.0)) * 0.4;
+              ground *= 1.0 + low * 0.13 * (smoothstep(0.2, 0.9, front) - 0.45) * (1.0 - bank) * (1.0 - 0.7 * wood);
+            }
           }
           // the lie of the land, as on an illustrated relief map: height tints (green lowland, tan and grey
           // heights) under a north-west hillshade. Strong from high up, where it draws the hills; light
           // close to the ground, where the sun does that work
-          float relM = vRel * 33.3; // metres above the river (relief is exaggerated x3)
+          float relM = vRel * M_PER_UNIT; // metres above the river
           float aloft = smoothstep(6.0, 70.0, cameraPosition.y - uWl);
           float gl = dot(ground, vec3(0.2126, 0.7152, 0.0722));
           vec3 hyp = mix(vec3(0.62, 1.12, 0.40), vec3(1.05, 1.02, 0.62), smoothstep(60.0, 190.0, relM));
@@ -466,7 +527,8 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
         `#ifdef USE_LAND
           // fronts and zone borders: laid over the lit ground, crisp like ink on a map
           vec4 lo = texture2D(linesMap, vLandUv);
-          outgoingLight = mix(outgoingLight, lo.rgb, lo.a);
+          // (gone close to the ground, where a stroke a hundred metres wide would only smear the view)
+          outgoingLight = mix(outgoingLight, lo.rgb, lo.a * smoothstep(3.0, 13.0, length(vViewPosition)));
         #endif
         #include <opaque_fragment>`,
       )
@@ -489,7 +551,12 @@ function groundMaterial(repeat: number, land: LandCover | null, waterLevel: numb
 /** Tree models from the pipeline, used in place of tree_pine / the procedural trees when listed in the manifest. */
 const TREE_VARIANTS = ['tree_pine_q2', 'tree_pine_q3', 'tree_broad_q1', 'tree_broad_q10']
 
-export function Forest({ battle, height }: { battle: Battle; height: HeightFn }) {
+/** The old map's forest; a true-scale battle's woods are drawn by Woods.tsx (from Countryside). */
+export function Forest(props: { battle: Battle; height: HeightFn }) {
+  return props.battle.terrain.dem ? null : <OldForest {...props} />
+}
+
+function OldForest({ battle, height }: { battle: Battle; height: HeightFn }) {
   const lower = useRef<THREE.InstancedMesh>(null!)
   const upper = useRef<THREE.InstancedMesh>(null!)
   const dio = !!battle.terrain.dem
@@ -629,19 +696,20 @@ export function Forest({ battle, height }: { battle: Battle; height: HeightFn })
 
 const WALL = '#b7b0a2' // tint over the greyscale brick texture (Song grey brick)
 const ROOF = '#5d5a56' // tint over the greyscale tile texture (dark grey Song tile)
-const BRICK_TILE = 1.6 // world units per brick texture repeat
 // city-wall stone: one texture repeat is 8 courses (a little finer than the gatehouse model's)
 const WALL_BRICK_TILE = 0.8
+
+function tiledPlane(w: number, h: number, tile: number) {
+  const g = new THREE.PlaneGeometry(w, h)
+  const uv = g.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / tile, (uv.getY(i) * h) / tile)
+  return g
+}
 
 /** A ground plane whose texture runs along it: the map repeats every `tile` units along its length
  *  (x) and across it (y), so bricks and furrows follow a street or a ward whatever its angle. */
 function TiledPlane({ w, h, tile, material, ...rest }: { w: number; h: number; tile: number; material: THREE.Material } & ThreeElements['mesh']) {
-  const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(w, h)
-    const uv = g.attributes.uv
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / tile, (uv.getY(i) * h) / tile)
-    return g
-  }, [w, h, tile])
+  const geo = useMemo(() => tiledPlane(w, h, tile), [w, h, tile])
   return <mesh geometry={geo} material={material} {...rest} />
 }
 
@@ -735,23 +803,67 @@ float wNoise(vec2 p) {
   }, [])
 }
 
+/**
+ * Skips the parts of a building (gate leaves, eaves, brackets) that would be under about two pixels from
+ * here: from high up they are hundreds of draw calls, each made again for shadows and occlusion.
+ */
+function useSkipTiny(group: React.RefObject<THREE.Group | null>) {
+  const v = useMemo(() => new THREE.Vector3(), [])
+  const seen = useRef(new WeakMap<THREE.Object3D, number>())
+  const last = useRef('')
+  useFrame(({ camera, size }) => {
+    const g = group.current
+    if (!g) return
+    const p = camera.position
+    const step = Math.max(0.3, p.y * 0.04)
+    let parts = 0
+    for (const c of g.children) parts += c.children.length
+    const key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${parts},${size.height}`
+    if (key === last.current) return
+    last.current = key
+    const px = size.height / (2 * Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov) / 2)) // pixels per radian
+    g.updateWorldMatrix(true, true)
+    g.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh) return
+      let r = seen.current.get(o)
+      if (r === undefined) {
+        // reach from the part's own origin, which merged walls do not share with their middle
+        m.geometry.computeBoundingSphere()
+        const b = m.geometry.boundingSphere
+        r = b ? (b.radius + b.center.length()) * o.matrixWorld.getMaxScaleOnAxis() : Infinity
+        seen.current.set(o, r)
+      }
+      const shown = (r * 2 * px) / v.setFromMatrixPosition(o.matrixWorld).distanceTo(p) // pixels across
+      o.visible = shown > 3
+      // nor is a shadow worth a pass of its own until the part is a good few pixels
+      const casts = (o.userData.casts ??= o.castShadow) as boolean
+      o.castShadow = casts && shown > 14
+    })
+  })
+}
+
 export function Structures({ battle, height, phase }: { battle: Battle; height: HeightFn; phase: Phase | undefined }) {
   const { l } = useT()
   const removed = new Set(phase?.structuresRemoved ?? [])
   const banners = useViewer((st) => st.showLabels) // castle banners (Counters) replace the plain names
+  const all = useRef<THREE.Group>(null)
+  useSkipTiny(all)
   return (
-    <>
+    <group ref={all}>
       {battle.structures.map((s) => {
         if (removed.has(s.id)) return null
         const y = Math.max(height(s.pos[0], s.pos[1]), battle.terrain.waterLevel)
         return (
           <group key={s.id} position={[s.pos[0], y, s.pos[1]]} rotation-y={(-s.rotation * Math.PI) / 180}>
             {s.kind === 'city' && <City w={s.size[0]} d={s.size[1]} seed={s.id.length * 7.3} outline={s.outline as P2[] | undefined} gateSpec={s.gates as GateSpec[] | undefined} walls={s.walls as P2[][]} e={detailScale(battle)} />}
-            {s.kind === 'fort' && <Fort w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
-            {s.kind === 'bridge' && <Bridge w={s.size[0]} d={s.size[1]} e={detailScale(battle)} stakes={s.barrier} />}
+            {battle.terrain.dem && (s.kind === 'fort' || s.kind === 'camp') && <MongolCamp at={s} height={height} wl={battle.terrain.waterLevel} y={y} color={battle.factions.find((f) => f.id === s.faction)?.color ?? '#3c5f91'} />}
+            {s.kind === 'fort' && !battle.terrain.dem && <Fort w={s.size[0]} d={s.size[1]} e={detailScale(battle)} />}
+            {s.kind === 'bridge' && battle.terrain.dem && <FloatingBridge at={s} height={height} wl={battle.terrain.waterLevel} y={y} />}
+            {s.kind === 'bridge' && !battle.terrain.dem && <Bridge w={s.size[0]} d={s.size[1]} e={detailScale(battle)} stakes={s.barrier} />}
             {s.kind !== 'bridge' && !banners && (
               <Html
-                position={s.kind === 'city' ? [0, 2.2, 0] : [0, 0.5, s.size[1] / 2 + 3.2]}
+                position={s.kind === 'city' ? [0, 0.6, 0] : [0, 0.5, s.size[1] / 2 + 3.2]}
                 center
                 className={`map-label${s.kind === 'city' ? ' city' : ''}`}
                 zIndexRange={[10, 0]}
@@ -762,7 +874,7 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
           </group>
         )
       })}
-    </>
+    </group>
   )
 }
 
@@ -770,25 +882,15 @@ export function Structures({ battle, height, phase }: { battle: Battle; height: 
  *  (甕城), a cross of main streets and instanced tiled-roof houses in the blocks between. */
 /** City wall height in map units at the old exaggerated scale; real-relief battles use it × DETAIL_REAL. */
 export const CITY_WALL_H = 1.6
-/** DEM battles: buildings, trees and figures at a heroic RTS scale, ~4.5× true size (readability over scale). */
+/** DEM battles: buildings, trees and figures at true scale (1 unit = 100 m). */
 export const DETAIL_REAL = CITY_DETAIL_REAL
-/** Component scale for a battle: heroic scale with a DEM, the old exaggerated size without. */
+/** Component scale for a battle: true scale with a DEM, the old exaggerated size without. */
 export const detailScale = (b: Battle) => (b.terrain.dem ? DETAIL_REAL : 1)
 /** Wall-walk height for garrisons. */
 export const wallHeight = (b: Battle) => CITY_WALL_H * detailScale(b)
 
 type P2 = [number, number]
 
-/** Point-in-polygon (even–odd). */
-function inside(x: number, z: number, poly: P2[]) {
-  let c = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i]
-    const [xj, zj] = poly[j]
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
-  }
-  return c
-}
 const ringDist = (x: number, z: number, poly: P2[]) => distToPolyline(x, z, [...poly, poly[0]])
 
 /**
@@ -798,19 +900,38 @@ const ringDist = (x: number, z: number, poly: P2[]) => distToPolyline(x, z, [...
  */
 type GateSpec = { at: P2; barbican: boolean }
 
-/** Gatehouse model from the asset pipeline, and the width it is fitted to (gate-local units, across the wall). */
+/** How wide an official compound (衙署, a temple) is at true scale. */
+const OFFICIAL = 0.92
+
 /** Which local z side (of a run or tower turned by the edge's rot) faces out of the city. */
 function outSide(e: { ux: number; uz: number; nx: number; nz: number }): 1 | -1 {
   return e.nx * -e.uz + e.nz * e.ux >= 0 ? 1 : -1
 }
 
-const GATE_MODEL = 'tower_gate_song'
-const GATE_WIDTH = 3.0
+
+/** A closed ring moved inwards by d (outwards if negative), its corners kept square. */
+function insetRing(ring: P2[], d: number): P2[] {
+  const n = ring.length
+  const area = ring.reduce((a, p, i) => a + p[0] * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * p[1], 0)
+  const dir = (i: number): P2 => {
+    const [a, b] = [ring[(i + n) % n], ring[(i + 1) % n]]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    return [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+  }
+  const s = Math.sign(area) * d
+  return ring.map((p, i) => {
+    const [a, b] = [dir(i - 1), dir(i)]
+    const [na, nb] = [[-a[1], a[0]], [-b[1], b[0]]]
+    const k = s / Math.max(0.3, 1 + na[0] * nb[0] + na[1] * nb[1])
+    return [p[0] + (na[0] + nb[0]) * k, p[1] + (na[1] + nb[1]) * k]
+  })
+}
 
 function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number; d: number; seed: number; outline?: P2[]; gateSpec?: GateSpec[]; walls?: P2[][]; e?: number }) {
   const t = 0.8 * e // wall thickness
   const h = CITY_WALL_H * e
   const real = e < 1
+  const yk = real ? 0.12 : e // the paved layers' steps: under a metre in all, but apart enough not to flicker
   const ek = e // component scale (the name e is reused for wall edges below)
   const mat = useMasonry()
 
@@ -841,7 +962,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
         const f = k / n
         const x = e.a[0] + (e.b[0] - e.a[0]) * f
         const z = e.a[1] + (e.b[1] - e.a[1]) * f
-        if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < (real ? 0.5 : 3))) continue
+        if (gates.some((g) => Math.hypot(g.x - x, g.z - z) < (real ? 0.3 : 3))) continue
         bastions.push({ x: x + e.nx * 0.55 * ek, z: z + e.nz * 0.55 * ek, rot: e.rot, out: outSide(e) })
       }
     }
@@ -856,7 +977,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     const toL = (x: number, z: number): P2 => [(x - cx) * ux + (z - cz) * uz, -(x - cx) * uz + (z - cz) * ux]
     const loc = poly.map(([x, z]) => toL(x, z))
     const ext = [0, 1].map((k) => [Math.min(...loc.map((p) => p[k])), Math.max(...loc.map((p) => p[k]))])
-    const LANE = 6 * ek
+    const LANE = real ? 1.7 : 6 * ek // a ward is ~170 m a side at true scale
     // lines of constant u (dir 1, running along v) and constant v (dir 0, running along u)
     // each gate anchors an avenue; `side` is which half of the city the gate (and its avenue) is in
     const anchors: { at: number; side: number }[][] = [[], []]
@@ -869,7 +990,12 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     }
     // gates on opposite walls that nearly line up share one line of the grid, but each keeps its own
     // straight avenue: `neg` on the near half, `pos` on the far half; they meet at the central plaza
-    type Line = { at: number; neg: number; pos: number; main: boolean }
+    // (at true scale an avenue ends at the far one of the pair it meets, so the four enclose a central
+    // block and no two run side by side; `m0`-`m1` is the stretch of the line that is avenue)
+    type Line = { at: number; neg: number; pos: number; main: boolean; mid: boolean; m0: number; m1: number }
+    const RING = 0.115 // the street behind the wall (順城街): its middle, from the middle of the wall
+    const RING_W = 0.09
+    const EDGE = real ? RING + RING_W / 2 + 0.012 : 0 // where building starts
     const lines = [0, 1].map((k) => {
       const [lo, hi] = ext[k]
       const groups: { at: number; side: number }[][] = []
@@ -880,16 +1006,23 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       }
       const m = groups.map((gr) => {
         const at = gr.reduce((t, a) => t + a.at, 0) / gr.length
-        return { at, neg: gr.find((a) => a.side < 0)?.at ?? at, pos: gr.find((a) => a.side > 0)?.at ?? at }
+        const cross = anchors[1 - k].map((a) => a.at)
+        const [near, far] = [gr.some((a) => a.side < 0), gr.some((a) => a.side > 0)]
+        const whole = !real || !cross.length || (near && far)
+        return { at, neg: gr.find((a) => a.side < 0)?.at ?? at, pos: gr.find((a) => a.side > 0)?.at ?? at, m0: whole || near ? -Infinity : Math.min(...cross), m1: whole || far ? Infinity : Math.max(...cross) }
       })
-      const stops = [{ at: lo, neg: lo, pos: lo }, ...m, { at: hi, neg: hi, pos: hi }]
+      const stops = [{ at: lo, neg: lo, pos: lo, m0: 0, m1: 0 }, ...m, { at: hi, neg: hi, pos: hi, m0: 0, m1: 0 }]
       const out: Line[] = []
       for (let i = 0; i < stops.length - 1; i++) {
-        if (i > 0) out.push({ ...stops[i], main: true })
+        if (i > 0) out.push({ ...stops[i], main: true, mid: false })
         const n = Math.max(1, Math.round((stops[i + 1].at - stops[i].at) / LANE))
         for (let j = 1; j < n; j++) {
-          const at = stops[i].at + ((stops[i + 1].at - stops[i].at) * j) / n
-          out.push({ at, neg: at, pos: at, main: false })
+          // (at true scale the lanes are not evenly spaced)
+          // and step sideways where they cross the middle of the city, unless they are its wider side streets
+          const mid = real && n > 2 && j === Math.round(n / 2)
+          const put = (q: number) => stops[i].at + ((stops[i + 1].at - stops[i].at) * (j + (real ? hash(seed + k * 31 + i * 7.7 + j * 3.9 + q) * 0.44 : 0))) / n
+          const [neg, pos] = [put(0), mid || !real ? put(0) : put(17.3)]
+          out.push({ at: (neg + pos) / 2, neg, pos, main: false, mid, m0: 0, m1: 0 })
         }
       }
       return out.sort((p, q) => p.at - q.at)
@@ -898,12 +1031,45 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     // between a pair of avenues
     const nearest = (k: number) => lines[k].filter((l) => l.main).reduce<Line | null>((m, l) => (!m || Math.abs(l.at) < Math.abs(m.at) ? l : m), null)
     const pc = [nearest(0)?.at ?? 0, nearest(1)?.at ?? 0]
-    const step = Math.max(0, ...lines.flat().map((l) => Math.abs(l.pos - l.neg)))
-    const PLAZA = Math.max(2.0 * ek, step / 2 + 1.6 * ek)
+    const step = Math.max(0, ...lines.flat().filter((l) => l.main).map((l) => Math.abs(l.pos - l.neg)))
+    const PLAZA = Math.max(real ? 0.35 : 2.0 * ek, step / 2 + 1.6 * ek)
     // a line's position on either side of the plaza (t: the coordinate along the line)
     const lineAt = (ln: Line, k: number, t: number) => (t < pc[k === 0 ? 1 : 0] ? ln.neg : ln.pos)
-    const clear = (x: number, z: number, m: number) => inside(x, z, poly) && ringDist(x, z, poly) > m && !walls.some((line) => distToPolyline(x, z, line) < m)
-    const streets: { a: P2; b: P2; wide: boolean }[] = []
+    const mainAt = (ln: Line | undefined, t: number) => !!ln?.main && t > ln.m0 - 1e-6 && t < ln.m1 + 1e-6
+    const clear = (x: number, z: number, m: number) => inRing(x, z, poly) && ringDist(x, z, poly) > m && !walls.some((line) => distToPolyline(x, z, line) < m)
+    // gates of an inner city (子城): one in each side of its wall, where the street nearest the middle runs through
+    const inner: { x: number; z: number; rot: number; nx: number; nz: number; e: (typeof extra)[number]; barbican: boolean; wide: boolean }[] = []
+    if (real)
+      for (const line of walls) {
+        const [p0, pn] = [line[0], line[line.length - 1]]
+        if (line.length < 4 || Math.hypot(p0[0] - pn[0], p0[1] - pn[1]) > 0.01) continue
+        const mid = line.slice(1).reduce((a, p) => [a[0] + p[0] / (line.length - 1), a[1] + p[1] / (line.length - 1)], [0, 0])
+        for (const ed of extra) {
+          if (!line.some((p, i) => i && line[i - 1] === ed.a && p === ed.b)) continue
+          const [ua, va] = toL(...ed.a)
+          const [ub, vb] = toL(...ed.b)
+          const k = Math.abs(ub - ua) > Math.abs(vb - va) ? 0 : 1 // the coordinate that varies along this side
+          const [t0, t1, other] = k ? [va, vb, (ua + ub) / 2] : [ua, ub, (va + vb) / 2]
+          // (an avenue first, or it would run into the wall)
+          const ways = lines[k].map((ln) => ({ f: (lineAt(ln, k, other) - t0) / (t1 - t0), wide: mainAt(ln, other) })).filter(({ f, wide }) => (wide ? f > 0.06 && f < 0.94 : f > 0.15 && f < 0.85))
+          const way = ways.sort((p, q) => +q.wide - +p.wide || Math.abs(p.f - 0.5) - Math.abs(q.f - 0.5))[0]
+          const at = way?.f ?? 0.5
+          const [x, z] = [ed.a[0] + (ed.b[0] - ed.a[0]) * at, ed.a[1] + (ed.b[1] - ed.a[1]) * at]
+          const out = (x - mid[0]) * ed.nx + (z - mid[1]) * ed.nz > 0 ? 1 : -1
+          inner.push({ x, z, nx: ed.nx * out, nz: ed.nz * out, rot: Math.atan2(-ed.nx * out, -ed.nz * out), e: ed, barbican: false, wide: !!way?.wide })
+        }
+      }
+    const streets: { a: P2; b: P2; wide: boolean; w?: number }[] = []
+    // the street behind the wall, all the way round, and on both sides of an inner city's wall
+    if (real) {
+      const loops: [P2[], number][] = [[poly, RING]]
+      for (const line of walls) if (line.length > 3 && Math.hypot(line[0][0] - line[line.length - 1][0], line[0][1] - line[line.length - 1][1]) < 0.01) loops.push([line.slice(0, -1), RING], [line.slice(0, -1), -RING])
+      for (const [ring, d] of loops) {
+        const q = insetRing(ring, d)
+        q.forEach((a, i) => streets.push({ a, b: q[(i + 1) % q.length], wide: false, w: RING_W }))
+      }
+    }
+    for (const g of inner) streets.push({ a: [g.x - g.nx * 0.2, g.z - g.nz * 0.2], b: [g.x + g.nx * 0.2, g.z + g.nz * 0.2], wide: g.wide })
     // a short straight from each gate onto its avenue
     for (const g of gates) {
       const [gu, gv] = toL(g.x, g.z)
@@ -922,33 +1088,40 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
         const [lo, hi] = ext[dir === 0 ? 0 : 1]
         const tc = pc[k === 0 ? 1 : 0]
         const inPlaza = Math.abs(ln.at - pc[k]) < PLAZA
+        const dt = 0.25 * ek
+        const place = (t: number, at: number) => (dir === 0 ? toW(t, at) : toW(at, t))
         let run: P2[] = []
-        for (let t = lo; t <= hi + 1e-6; t += 0.25 * ek) {
-          const at = lineAt(ln, k, t)
-          const p = dir === 0 ? toW(t, at) : toW(at, t)
-          // the avenue breaks at the plaza (and where its two halves change line)
-          const ok = clear(p[0], p[1], 1.4 * ek) && !(inPlaza && Math.abs(t - tc) < PLAZA - 0.1 * ek)
-          if (ok) run.push(p)
-          if ((!ok || t + 0.25 * ek > hi) && run.length > 1) {
-            if (Math.hypot(run[run.length - 1][0] - run[0][0], run[run.length - 1][1] - run[0][1]) > 2 * ek) streets.push({ a: run[0], b: run[run.length - 1], wide: ln.main })
-            run = []
-          } else if (!ok) run = []
+        let was = false
+        const flush = () => {
+          if (run.length > 1 && Math.hypot(run[run.length - 1][0] - run[0][0], run[run.length - 1][1] - run[0][1]) > 2 * ek) streets.push({ a: run[0], b: run[run.length - 1], wide: was, w: ln.mid ? 0.1 : undefined })
+          run = []
         }
+        for (let t = lo; t <= hi + 1e-6; t += dt) {
+          const at = lineAt(ln, k, t)
+          const p = place(t, at)
+          const main = mainAt(ln, t)
+          // the avenue breaks at the plaza (and where its two halves change line)
+          const ok = clear(p[0], p[1], real ? RING - 0.02 : 1.4 * ek) && !(inPlaza && Math.abs(t - tc) < PLAZA - 0.1 * ek)
+          if (!ok || main !== was || (run.length && at !== lineAt(ln, k, t - dt))) flush()
+          was = main
+          if (ok) run.push(p)
+        }
+        flush()
       }
     // wards between the lines
-    type Ward = { u0: number; u1: number; v0: number; v1: number; kind: 'ward' | 'yamen' | 'pagoda' | 'field' | 'partial' }
+    type Ward = { u0: number; u1: number; v0: number; v1: number; main: boolean[]; kind: 'ward' | 'yamen' | 'pagoda' | 'field' | 'partial' }
     const wards: Ward[] = []
-    const inset = (l: { main: boolean } | undefined) => (l ? (l.main ? 1.1 : 0.75) * ek : 0)
+    const inset = (l: Line | undefined, t: number) => (l ? (mainAt(l, t) ? 1.9 : l.mid ? 1.05 : 0.8) * ek : EDGE)
     // a bounding line's position for a ward: on the ward's side of the plaza
     const bound = (k: number, i: number, mid: number) => (i < 0 ? ext[k][0] : i >= lines[k].length ? ext[k][1] : lineAt(lines[k][i], k, mid))
     for (let i = 0; i <= lines[0].length; i++)
       for (let j = 0; j <= lines[1].length; j++) {
         const um = ((i ? lines[0][i - 1].at : ext[0][0]) + (i < lines[0].length ? lines[0][i].at : ext[0][1])) / 2
         const vm = ((j ? lines[1][j - 1].at : ext[1][0]) + (j < lines[1].length ? lines[1][j].at : ext[1][1])) / 2
-        let u0 = bound(0, i - 1, vm) + inset(lines[0][i - 1])
-        let u1 = bound(0, i, vm) - inset(lines[0][i])
-        let v0 = bound(1, j - 1, um) + inset(lines[1][j - 1])
-        let v1 = bound(1, j, um) - inset(lines[1][j])
+        let u0 = bound(0, i - 1, vm) + inset(lines[0][i - 1], vm)
+        let u1 = bound(0, i, vm) - inset(lines[0][i], vm)
+        let v0 = bound(1, j - 1, um) + inset(lines[1][j - 1], um)
+        let v1 = bound(1, j, um) - inset(lines[1][j], um)
         // a ward against the plaza gives way to it, on whichever side leaves it the larger
         const pu0 = pc[0] - PLAZA - 0.4 * ek
         const pu1 = pc[0] + PLAZA + 0.4 * ek
@@ -957,17 +1130,30 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
         if (u0 < pu1 && u1 > pu0 && v0 < pv1 && v1 > pv0) {
           const cutU = um < pc[0] ? [u0, Math.min(u1, pu0)] : [Math.max(u0, pu1), u1]
           const cutV = vm < pc[1] ? [v0, Math.min(v1, pv0)] : [Math.max(v0, pv1), v1]
-          if ((cutU[1] - cutU[0]) * (v1 - v0) >= (u1 - u0) * (cutV[1] - cutV[0])) [u0, u1] = cutU
+          const byU = (cutU[1] - cutU[0]) * (v1 - v0) >= (u1 - u0) * (cutV[1] - cutV[0])
+          if (real) {
+            // and the strip left beside the plaza is built up too, with shops onto the street and the square
+            const gap = 0.8 * ek
+            const strip = byU ? { u0: um < pc[0] ? cutU[1] + gap : u0, u1: um < pc[0] ? u1 : cutU[0] - gap, v0: cutV[0], v1: cutV[1] } : { u0: cutU[0], u1: cutU[1], v0: vm < pc[1] ? cutV[1] + gap : v0, v1: vm < pc[1] ? v1 : cutV[0] - gap }
+            if (strip.u1 - strip.u0 > 0.12 && strip.v1 - strip.v0 > 0.12) wards.push({ ...strip, main: byU ? [true, false, true, false] : [false, true, false, true], kind: 'partial' })
+          }
+          if (byU) [u0, u1] = cutU
           else [v0, v1] = cutV
         }
         if (u1 - u0 < 2 * ek || v1 - v0 < 2 * ek) continue
-        const corners = [toW(u0, v0), toW(u1, v0), toW(u1, v1), toW(u0, v1)]
+        // (looked at all over, since an inner city's wall can pass between its corners)
+        const corners: P2[] = []
+        for (let a = 0; a <= 8; a++) for (let b = 0; b <= 8; b++) corners.push(toW(u0 + ((u1 - u0) * a) / 8, v0 + ((v1 - v0) * b) / 8))
         // a ward cut by the city wall is built up without its own wall
-        wards.push({ u0, u1, v0, v1, kind: corners.every(([x, z]) => clear(x, z, 1.6 * ek)) ? 'ward' : 'partial' })
+        // which sides (as edgesL below) face a main avenue
+        const main = [mainAt(lines[1][j - 1], um), mainAt(lines[0][i], vm), mainAt(lines[1][j], um), mainAt(lines[0][i - 1], vm)]
+        wards.push({ u0, u1, v0, v1, main, kind: corners.every(([x, z]) => clear(x, z, real ? EDGE - 0.01 : 2.4 * ek)) ? 'ward' : 'partial' })
       }
     // the yamen: the ward nearest the centre; a pagoda ward and fields in a large city
     if (wards.length) {
-      const dc = (w: Ward) => Math.hypot((w.u0 + w.u1) / 2, (w.v0 + w.v1) / 2)
+      // (at true scale, the block the four avenues enclose)
+      const heart = real ? [0, 1].map((k) => (anchors[k].length ? anchors[k].reduce((a, g) => a + g.at, 0) / anchors[k].length : 0)) : [0, 0]
+      const dc = (w: Ward) => Math.hypot((w.u0 + w.u1) / 2 - heart[0], (w.v0 + w.v1) / 2 - heart[1])
       const byC = wards.filter((w) => w.kind === 'ward').sort((p, q) => dc(p) - dc(q))
       byC[0].kind = 'yamen'
       if (byC.length > 12) {
@@ -984,8 +1170,11 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       }
     }
     // courtyard houses round each ward's edge, facing in; a hall in the middle of the larger ones
-    const houses: { x: number; z: number; sx: number; sz: number; rot: number; kind?: HouseKind }[] = []
+    const houses: { x: number; z: number; sx: number; sz: number; rot: number; kind?: number; fit?: [number, number, number] }[] = []
     const rot0 = -Math.atan2(uz, ux)
+    // houses face south, as nearly as the street grid lets them: this many quarter turns from it
+    const facing = [0, 1, 2, 3].reduce((m, q) => (Math.cos(rot0 + (q * Math.PI) / 2) > Math.cos(rot0 + (m * Math.PI) / 2) ? q : m), 0)
+    const rotS = rot0 + (facing * Math.PI) / 2
     const wardWalls: { x: number; z: number; len: number; rot: number }[] = []
     for (const [wi, w] of wards.entries()) {
       const edgesL: [P2, P2][] = [
@@ -994,6 +1183,104 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
         [[w.u1, w.v1], [w.u0, w.v1]],
         [[w.u0, w.v1], [w.u0, w.v0]],
       ]
+      if (real) {
+        // true scale: shops in rows along the avenues, facing out, and behind them plots of courtyard houses
+        const full = HOUSE_M / 100 / (1.1 * e) // `sx` of a building at its true size
+        const deep = 0.095
+        const [cu, cv] = [(w.u0 + w.u1) / 2, (w.v0 + w.v1) / 2]
+        edgesL.forEach(([p, q], ei) => {
+          if (!w.main[ei]) return
+          const official = w.kind === 'yamen' || w.kind === 'pagoda'
+          const len = Math.hypot(q[0] - p[0], q[1] - p[1])
+          const n = Math.floor((len - 0.02) / 0.1)
+          const out = [[0, -1], [1, 0], [0, 1], [-1, 0]][ei]
+          for (let i = 0; i < n; i++) {
+            const kk = seed + wi * 77.3 + ei * 19.7 + i * 5.1
+            if (hash(kk) > 0.46) continue
+            const f = (0.01 + (i + 0.5) * ((len - 0.02) / n)) / len
+            const [x, z] = toW(p[0] + (q[0] - p[0]) * f - out[0] * deep * 0.52, p[1] + (q[1] - p[1]) * f - out[1] * deep * 0.52)
+            if (!clear(x, z, EDGE + 0.05)) continue
+            const [lu, lv] = toL(x, z)
+            if (official && Math.abs(facing % 2 ? lv - cv : lu - cu) < OFFICIAL / 2 + 0.04) continue
+            const back = (hash(kk * 6.7) + 0.5) * 0.012
+            houses.push({ x: x - (ux * out[0] - uz * out[1]) * back, z: z - (uz * out[0] + ux * out[1]) * back, sx: full, sz: 1, rot: rot0 + Math.atan2(out[0], out[1]) + hash(kk * 4.9) * 0.05, kind: pickKind(kk * 3.3, [[1, 6], [0, 3], [3, 0.6]]), fit: [0.72 + (hash(kk * 2.1) + 0.5) * 0.36, 0.82 + (hash(kk * 8.3) + 0.5) * 0.36, 0.8 + (hash(kk * 5.7) + 0.5) * 0.3] })
+          }
+        })
+        const lo = [w.u0 + (w.main[3] ? deep : 0) + 0.015, w.v0 + (w.main[0] ? deep : 0) + 0.015]
+        const hi = [w.u1 - (w.main[1] ? deep : 0) - 0.015, w.v1 - (w.main[2] ? deep : 0) - 0.015]
+        // the ward is divided and divided again, never quite in half, down to plots of all sizes
+        const divide = (u0: number, v0: number, u1: number, v1: number, level: number, kk: number) => {
+          const [du, dv] = [u1 - u0, v1 - v0]
+          const [front, back] = facing % 2 ? [dv, du] : [du, dv]
+          const big = Math.max(front / 0.37, back / 0.42)
+          const alongU = facing % 2 ? back / 0.42 > front / 0.37 : front / 0.37 > back / 0.42
+          const size = alongU ? du : dv
+          if (big > 1 || (big > 0.8 && size > 0.36 && hash(kk * 1.9) > 0.2)) {
+            const cut = size * (0.5 + hash(kk * 3.7) * 0.34)
+            const lane = level < 2 ? 0.014 + (hash(kk * 5.3) + 0.5) * 0.02 : 0.003 // alleys between the larger parts
+            if (alongU) {
+              divide(u0, v0, u0 + cut - lane, v1, level + 1, kk * 1.31 + 7.7)
+              divide(u0 + cut + lane, v0, u1, v1, level + 1, kk * 1.17 + 3.1)
+            } else {
+              divide(u0, v0, u1, v0 + cut - lane, level + 1, kk * 1.31 + 7.7)
+              divide(u0, v0 + cut + lane, u1, v1, level + 1, kk * 1.17 + 3.1)
+            }
+            return
+          }
+          if (du < 0.09 || dv < 0.09) return
+          const [u, v] = [(u0 + u1) / 2, (v0 + v1) / 2]
+          const [x, z] = toW(u, v)
+          const whole = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].every((c) => clear(...toW(c[0], c[1]), EDGE - 0.005))
+          if (whole) {
+            // most face south; some turn to the lane they stand on
+            const r = hash(kk * 7.9) + 0.5
+            const turn = r < 0.7 ? 0 : r < 0.8 ? 2 : r < 0.9 ? 1 : 3
+            const [fw, fd] = (turn % 2 ? [back, front] : [front, back]).map((m) => m * 100)
+            const poor = Math.max(Math.abs(u - cu) / (w.u1 - w.u0), Math.abs(v - cv) / (w.v1 - w.v0)) + hash(seed + wi * 2.3)
+            const kind = plotFor(fw, fd, hash(kk * 11.3) + 0.5, poor, w.kind === 'field' && hash(kk * 8.7) < 0.28)
+            const [pw, pd] = plotSize(kind)
+            const near1 = (t: number) => Math.min(1.25, Math.max(0.78, t))
+            houses.push({ x, z, sx: full, sz: 1, rot: rotS + (turn * Math.PI) / 2 + hash(kk * 2.7) * 0.035, kind, fit: [near1(fw / pw), 0.9 + (hash(kk * 6.1) + 0.5) * 0.24, near1(fd / pd)] })
+            return
+          }
+          // cut by the city wall: single houses where they fit
+          for (let i = 0; i < 6; i++) {
+            const k2 = kk + i * 9.1
+            const [hx, hz] = toW(u0 + (((i % 2) + 0.5) / 2 + hash(k2) * 0.12) * du, v0 + (((i >> 1) + 0.5) / 3 + hash(k2 * 1.7) * 0.08) * dv)
+            if (dv / 3 < 0.07 && i % 4 > 1) continue
+            if (clear(hx, hz, EDGE + 0.045)) houses.push({ x: hx, z: hz, sx: full * (0.72 + hash(k2 * 2.9) * 0.2), sz: 1, rot: rotS + Math.round(hash(k2 * 3.1) * 2) * (Math.PI / 2) + hash(k2) * 0.2, kind: pickKind(k2 * 5.9, [[0, 4], [3, 3]]) })
+          }
+        }
+        const k0 = seed + wi * 131.7
+        if (w.kind !== 'yamen' && w.kind !== 'pagoda') divide(lo[0], lo[1], hi[0], hi[1], 0, k0)
+        else if (facing % 2) {
+          // a compound in the middle, plots either side of it
+          divide(lo[0], lo[1], hi[0], cv - OFFICIAL / 2 - 0.02, 0, k0)
+          divide(lo[0], cv + OFFICIAL / 2 + 0.02, hi[0], hi[1], 0, k0 * 1.3)
+        } else {
+          divide(lo[0], lo[1], cu - OFFICIAL / 2 - 0.02, hi[1], 0, k0)
+          divide(cu + OFFICIAL / 2 + 0.02, lo[1], hi[0], hi[1], 0, k0 * 1.3)
+        }
+        if (w.kind === 'ward' && hash(seed + wi * 3.3) > 0.12) // the old ward walls, where they still stand
+          for (const [ei, [p, q]] of edgesL.entries()) {
+            if (w.main[ei]) continue
+            const [ax, az] = toW(...p)
+            const [bx, bz] = toW(...q)
+            const len = Math.hypot(bx - ax, bz - az)
+            // broken where a city wall and the streets along it cross the ward
+            const n = Math.max(1, Math.ceil(len / 0.05))
+            let from = -1
+            for (let i = 0; i <= n + 1; i++) {
+              const ok = i <= n && clear(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, EDGE - 0.01)
+              if (ok && from < 0) from = i
+              if (ok || from < 0) continue
+              const [f0, f1] = [from / n, (i - 1) / n]
+              if ((f1 - f0) * len > 0.15) wardWalls.push({ x: ax + ((bx - ax) * (f0 + f1)) / 2, z: az + ((bz - az) * (f0 + f1)) / 2, len: (f1 - f0) * len, rot: -Math.atan2(bz - az, bx - ax) })
+              from = -1
+            }
+          }
+        continue
+      }
       if (w.kind === 'partial') {
         // houses packed in rows across the part of the ward inside the wall
         for (let u = w.u0 + 0.5 * ek; u < w.u1; u += 1.1 * ek)
@@ -1035,10 +1322,14 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       }
     }
     const landmarks = wards
-      .filter((w) => w.kind !== 'ward' && w.kind !== 'partial')
+      .filter((w) => w.kind !== 'ward' && w.kind !== 'partial' && !(real && w.kind === 'field'))
       .map((w) => {
         const [x, z] = toW((w.u0 + w.u1) / 2, (w.v0 + w.v1) / 2)
-        return { kind: w.kind, x, z, su: w.u1 - w.u0, sv: w.v1 - w.v0, rot: rot0 }
+        // a true-scale compound faces south, so its width may run along either axis
+        const turned = real && w.kind !== 'field' && facing % 2 === 1
+        const [fu, fv] = [w.u1 - w.u0, w.v1 - w.v0]
+        const [su, sv] = !real ? [fu, fv] : turned ? [fu, Math.min(fv, OFFICIAL)] : [Math.min(fu, OFFICIAL), fv]
+        return { kind: w.kind, x, z, su: turned ? sv : su, sv: turned ? su : sv, rot: real && w.kind !== 'field' ? rotS : rot0 }
       })
     // ground inside the walls and the streets
     const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)))
@@ -1046,40 +1337,46 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     const uv = ground.attributes.uv
     const gp = ground.attributes.position
     for (let i = 0; i < uv.count; i++) uv.setXY(i, gp.getX(i) / 6, gp.getZ(i) / 6)
-    const roads = streets.map(({ a: [ax, az], b: [bx, bz], wide }) => {
+    const roads = streets.map(({ a: [ax, az], b: [bx, bz], wide, w }) => {
       const len = Math.hypot(bx - ax, bz - az)
-      return { x: (ax + bx) / 2, z: (az + bz) / 2, len, rot: -Math.atan2(bz - az, bx - ax), wide }
+      return { x: (ax + bx) / 2, z: (az + bz) / 2, len, rot: -Math.atan2(bz - az, bx - ax), wide, w }
     })
     const [plx, plz] = toW(pc[0], pc[1])
     const plaza = { x: plx, z: plz, size: 2 * PLAZA, rot: rot0 }
-    return { poly, edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks, plaza }
+    return { inner, poly, edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks, plaza }
   }, [w, d, seed, outline, gateSpec, walls, ek, real])
-  const { edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks, plaza } = plan
+  const { inner, edges, gates, bastions, houses, ground, roads, extra, wardWalls, landmarks, plaza } = plan
   const gateScale = gateScaleOf(w, d, e) // small towns get smaller gatehouses
-  // the gatehouse model (AI-assisted, pipeline/ai) when the pipeline has it, else the procedural one
-  const manifest = useModelManifest()
-  const gateModel = !!manifest?.[GATE_MODEL]
-  const gateInstances = useCallback(
-    (info: { footprint: [number, number] }) =>
-      gates.map((g) => ({ x: g.x, y: 0, z: g.z, rot: g.rot, scale: (gateScale * GATE_WIDTH) / info.footprint[0] })),
-    [gates, gateScale],
-  )
-
   const earth = useMemo(() => {
     // pale streets between darker blocks, as on a 信長 castle-town map
-    const g = new THREE.MeshStandardMaterial({ ...pbr('aerial_ground_rock'), color: '#b3aa7e', roughness: 1 })
+    const g = real ? new THREE.MeshStandardMaterial({ map: loadTex('street_city_diff_1k.jpg'), color: '#97948a', roughness: 1 }) : new THREE.MeshStandardMaterial({ ...pbr('aerial_ground_rock'), color: '#b3aa7e', roughness: 1 })
     // the same packed-earth tan as the roads painted on the country outside (Vegetation lanes)
     // streets: packed earth and worn flags (AI texture), in the country roads' tan
-    const r = new THREE.MeshStandardMaterial({ map: loadTex('street_city_diff_1k.jpg'), color: '#d9cfbb', roughness: 1 })
+    const r = new THREE.MeshStandardMaterial({ map: loadTex('street_city_diff_1k.jpg'), color: '#a8a69f', roughness: 1 })
     // the main avenues' brick-paved crown (the walkway paving texture), its courses along the street
     const paved = new THREE.MeshStandardMaterial({ map: loadTex('paving_wall_diff_1k.jpg'), color: '#cfc6b6', roughness: 0.95 })
     return { g, r, paved }
-  }, [])
+  }, [real])
 
+
+  // streets, and the paved crown down the main avenues (with only a narrow earth edge either side) and the
+  // central plaza: one mesh each
+  const paving = useMemo(() => {
+    const flat = (w: number, h: number, tile: number, x: number, y: number, z: number, rot: number) =>
+      tiledPlane(w, h, tile).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, rot)).setPosition(x, y, z))
+    return {
+      streets: mergeGeometries(roads.map((r) => flat(r.len + (r.wide ? 0.3 * e : (r.w ?? 0.5 * e)), !r.wide && r.w ? r.w : (r.wide ? (real ? 3 : 1.5) : real ? 1.1 : 0.75) * e, (real ? 2.4 : 0.9) * e, r.x, (r.wide ? 0.045 : r.w ? 0.04 : 0.035) * yk, r.z, r.rot))),
+      crowns: mergeGeometries([
+        flat(plaza.size, plaza.size, 0.275 * e, plaza.x, 0.05 * yk, plaza.z, plaza.rot),
+        ...roads.filter((r) => r.wide).map((r) => flat(r.len + 0.3 * e, (real ? 2 : 1.1) * e, 0.275 * e, r.x, 0.052 * yk, r.z, r.rot)),
+      ]),
+    }
+  }, [roads, plaza, e, real, yk])
+  useEffect(() => () => Object.values(paving).forEach((g) => g.dispose()), [paving])
 
   const cityHouses = useMemo(
-    (): HouseItem[] => houses.map((hs) => ({ x: hs.x, y: 0, z: hs.z, rot: hs.rot, scale: hs.sx * e * 1.1, kind: hs.kind ?? 0 })),
-    [houses, e],
+    (): HouseItem[] => houses.map((hs) => ({ x: hs.x, y: real ? 0.006 : 0, z: hs.z, rot: hs.rot, scale: hs.sx * e * 1.1, kind: hs.kind ?? 0, fit: hs.fit })),
+    [houses, e, real],
   )
   // the curtain wall in runs, open where a gatehouse stands; each run on a footing sunk into the ground
   // (so a wall on a slope or a bank never shows daylight under it)
@@ -1087,7 +1384,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     const out: WallRun[] = []
     const gap = 1.4 * gateScale
     for (const ed of [...edges, ...extra]) {
-      const cuts = gates
+      const cuts = [...gates, ...inner]
         .filter((g) => g.e === ed)
         .map((g) => (g.x - ed.a[0]) * ed.ux + (g.z - ed.a[1]) * ed.uz)
         .sort((p, q) => p - q)
@@ -1102,7 +1399,7 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
       }
     }
     return out
-  }, [edges, extra, gates, gateScale, t])
+  }, [edges, extra, gates, inner, gateScale, t])
   // the wall circuit's masonry (cityWall.ts): battered curtain walls, wall towers (馬面) and the
   // platforms of the corner towers (角樓) and wall-end towers, as one brick and one stone mesh
   const towerTop = h + 0.12 * ek
@@ -1138,29 +1435,16 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
     }
     return buildCityWall(allRuns, towers, h, t, ek, WALL_BRICK_TILE * ek)
   }, [runs, bastions, edges, walls, h, t, ek, towerTop, gates, gateScale])
-  // gatehouse: two piers and a lintel over the passage; the barbican's front wall has its own gate
-  const gateGeos = useMemo(() => ({ pier: worldBox(1.0, 2.1, 1.5, BRICK_TILE), lintel: worldBox(0.82, 0.7, 1.5, BRICK_TILE), foot: worldBox(3.0, 3, 1.9, BRICK_TILE) }), [])
-  // the lintel over the barbican's outer gate (gate units, in the gate's group)
-  const barbicanLintel = useMemo(() => worldBox(BARBICAN_GATE * 2 + 0.2, 0.5, t / gateScale, WALL_BRICK_TILE), [t, gateScale])
   useEffect(
-    () => () => [wallMasonry.brick, wallMasonry.stone, ...Object.values(gateGeos), barbicanLintel, ground].forEach((g) => g.dispose()),
-    [wallMasonry, gateGeos, barbicanLintel, ground],
+    () => () => [wallMasonry.brick, wallMasonry.stone, ground].forEach((g) => g.dispose()),
+    [wallMasonry, ground],
   )
 
   return (
     <group>
-      <mesh geometry={ground} material={earth.g} position-y={0.02 * e} receiveShadow />
-      {roads.map((r, i) => (
-        <TiledPlane key={i} w={r.len + (r.wide ? 0.3 : 0.5) * e} h={(r.wide ? 1.5 : 0.75) * e} tile={0.9 * e} material={earth.r} position={[r.x, (r.wide ? 0.045 : 0.035) * e, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} receiveShadow />
-      ))}
-      {/* the central plaza, paved */}
-      <TiledPlane w={plaza.size} h={plaza.size} tile={0.275 * e} material={earth.paved} position={[plaza.x, 0.05 * e, plaza.z]} rotation={[-Math.PI / 2, 0, plaza.rot]} receiveShadow />
-      {/* a paved crown down the main avenues, with only a narrow earth edge either side */}
-      {roads
-        .filter((r) => r.wide)
-        .map((r, i) => (
-          <TiledPlane key={`p${i}`} w={r.len + 0.3 * e} h={1.1 * e} tile={0.275 * e} material={earth.paved} position={[r.x, 0.052 * e, r.z]} rotation={[-Math.PI / 2, 0, r.rot]} receiveShadow />
-        ))}
+      <mesh geometry={ground} material={earth.g} position-y={0.02 * yk} receiveShadow />
+      <mesh geometry={paving.streets} material={earth.r} receiveShadow userData={{ mirrored: false }} />
+      <mesh geometry={paving.crowns} material={earth.paved} receiveShadow userData={{ mirrored: false }} />
       <mesh geometry={wallMasonry.brick} material={mat.wall} castShadow receiveShadow />
       <mesh geometry={wallMasonry.stone} material={mat.stone} castShadow receiveShadow />
       {/* pavilions on the corner platforms (角樓) and on the towers where the extra walls end or turn */}
@@ -1176,79 +1460,61 @@ function City({ w, d, seed, outline, gateSpec, walls = [], e = 1 }: { w: number;
           </group>
         )),
       )}
-      {/* gatehouses (城樓) with barbicans (甕城) outside */}
-      {gateModel && <ModelOr name={GATE_MODEL} instances={gateInstances} fallback={null} castShadow receiveShadow />}
-      {gates.map((g, i) => (
-        <group key={i} position={[g.x, 0, g.z]} rotation-y={g.rot} scale={gateScale}>
-          <mesh position-y={-1.4} geometry={gateGeos.foot} material={mat.brick} receiveShadow />
-          {!gateModel && (
-            <>
-          {[-1, 1].map((sd) => (
-            <mesh key={sd} position={[sd * 0.9, 1.05, 0]} geometry={gateGeos.pier} material={mat.brick} castShadow receiveShadow />
-          ))}
-          <mesh position-y={1.75} geometry={gateGeos.lintel} material={mat.brick} castShadow receiveShadow />
-          {/* the dark of the gate passage, and its doors standing open */}
-          <mesh position-y={0.7}>
-            <boxGeometry args={[0.8, 1.4, 1.2]} />
-            <meshStandardMaterial color="#1c150f" roughness={1} side={THREE.BackSide} />
-          </mesh>
-          {[-1, 1].map((sd) => (
-            <mesh key={sd} position={[sd * 0.36, 0.65, 0.78]} rotation-y={sd * 1.2} castShadow>
-              <boxGeometry args={[0.4, 1.3, 0.06]} />
-              <meshStandardMaterial color="#6e2a1e" roughness={0.85} />
-            </mesh>
-          ))}
-          <Pavilion y={2.1} size={2.3} tiers={2} tile={mat.tile} />
-            </>
-          )}
-          {g.barbican && (
-            <mesh position={[0, h / gateScale - 0.25 - 0.035 * (ek / gateScale), -(BARBICAN_DEPTH - t / gateScale / 2)]} geometry={barbicanLintel} material={mat.wall} castShadow receiveShadow />
-          )}
-        </group>
-      ))}
+      {/* gatehouses (城樓), and the smaller ones on the barbicans' (甕城) outer gates */}
+      <Gates spec={MAIN_GATE} at={gates} out={0} k={gateScale} masonry={mat.wall} />
+      <Gates spec={OUTER_GATE} at={inner} out={0} k={gateScale} masonry={mat.wall} />
+      <Gates spec={OUTER_GATE} at={gates.filter((g) => g.barbican)} out={BARBICAN_DEPTH * gateScale - t / 2} k={gateScale} masonry={mat.wall} />
       <WardWalls walls={wardWalls} e={e} />
       {landmarks.map((l, i) => (
         <Landmark key={i} {...l} e={e} tile={mat.tile} brick={mat.brick} />
       ))}
       {/* houses: the pipeline's Song house (house_song.glb) fitted to each lot, else the procedural ones */}
-      <HouseSet items={cityHouses} />
+      {real ? <HouseField items={cityHouses} half={Math.max(w, d)} mirrored={false} /> : <HouseSet items={cityHouses} />}
     </group>
+  )
+}
+
+/** City gates of one kind (kit.ts): `out` map units in front of each gate's place on the wall. */
+function Gates({ spec, at, out, k, masonry }: { spec: GateModel; at: { x: number; z: number; nx: number; nz: number; rot: number }[]; out: number; k: number; masonry: THREE.Material }) {
+  const geo = useMemo(() => cityGate(spec), [spec])
+  const stone = useRef<THREE.InstancedMesh>(null)
+  const timber = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4()
+    const size = new THREE.Matrix4().makeScale(k / CITY_DETAIL_REAL, k / CITY_DETAIL_REAL, k / CITY_DETAIL_REAL)
+    for (const r of [stone.current, timber.current]) {
+      if (!r) continue
+      at.forEach((g, i) => r.setMatrixAt(i, m.makeRotationY(g.rot).multiply(size).setPosition(g.x + g.nx * out, 0, g.z + g.nz * out)))
+      r.instanceMatrix.needsUpdate = true
+      r.computeBoundingSphere()
+    }
+  }, [at, out, k, geo])
+  if (!at.length) return null
+  return (
+    <>
+      <instancedMesh key={`s${at.length}`} ref={stone} args={[geo.stone, masonry, at.length]} castShadow receiveShadow />
+      <instancedMesh key={`t${at.length}`} ref={timber} args={[geo.timber, undefined, at.length]} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.85} side={THREE.DoubleSide} />
+      </instancedMesh>
+    </>
   )
 }
 
 /** The low rammed-earth walls round each ward (坊牆), whitewashed with a tiled coping. */
 function WardWalls({ walls, e }: { walls: { x: number; z: number; len: number; rot: number }[]; e: number }) {
-  const body = useRef<THREE.InstancedMesh>(null!)
-  const cap = useRef<THREE.InstancedMesh>(null!)
-  useLayoutEffect(() => {
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const up = new THREE.Vector3(0, 1, 0)
-    walls.forEach((w, i) => {
-      q.setFromAxisAngle(up, w.rot)
-      m.compose(new THREE.Vector3(w.x, 0.18 * e, w.z), q, new THREE.Vector3(w.len, 0.36 * e, 0.14 * e))
-      body.current.setMatrixAt(i, m)
-      m.compose(new THREE.Vector3(w.x, 0.38 * e, w.z), q, new THREE.Vector3(w.len + 0.05 * e, 0.06 * e, 0.24 * e))
-      cap.current.setMatrixAt(i, m)
-    })
-    for (const r of [body, cap]) {
-      r.current.instanceMatrix.needsUpdate = true
-      r.current.computeBoundingSphere()
+  const geo = useMemo(() => {
+    if (!walls.length) return null
+    const k = new Kit(1, SKINS)
+    const m = 100 * e // the wall's sizes in metres
+    for (const w of walls) {
+      k.place(w.x * 100, w.z * 100, w.rot)
+      k.box(0, 0, 0, w.len * 100, 0.36 * m, 0.13 * m, PLASTER)
+      cap(k, 2, 0.36 * m, w.len * 50 + 0.02 * m, 0.125 * m, w.len * 50 + 0.02 * m, 0, 0.09 * m, undefined, 0)
     }
+    return k.build()
   }, [walls, e])
-  const n = Math.max(1, walls.length)
-  return (
-    <>
-      <instancedMesh key={`b${n}`} ref={body} args={[undefined, undefined, n]} castShadow receiveShadow>
-        <boxGeometry />
-        <meshStandardMaterial color="#e4dccb" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh key={`c${n}`} ref={cap} args={[undefined, undefined, n]} castShadow>
-        <boxGeometry />
-        <meshStandardMaterial color="#4a4a48" roughness={0.8} />
-      </instancedMesh>
-    </>
-  )
+  useEffect(() => () => geo?.dispose(), [geo])
+  return geo && <mesh geometry={geo} material={buildingMaterial()} castShadow receiveShadow />
 }
 
 
@@ -1262,9 +1528,13 @@ function Landmark({ kind, x, z, su, sv, rot, e, tile, brick }: { kind: string; x
     const map = pick < 0.5 ? f.veg : pick < 0.8 ? f.millet : f.rice
     return new THREE.MeshStandardMaterial({ map, roughness: 1 })
   }, [kind, x, z, e])
+  const real = e < 1
+  const compound = useMemo(() => (real && kind !== 'field' ? (kind === 'yamen' ? yamen : temple)(su * 100, sv * 100) : null), [real, kind, su, sv])
   if (kind === 'field')
     // the furrows run along the ward
-    return <TiledPlane w={su} h={sv} tile={0.9 * e} material={field!} position={[x, 0.05 * e, z]} rotation={[-Math.PI / 2, 0, rot]} receiveShadow />
+    return <TiledPlane w={su} h={sv} tile={0.9 * e} material={field!} position={[x, 0.05 * (e < 1 ? 0.12 : e), z]} rotation={[-Math.PI / 2, 0, rot]} receiveShadow />
+  if (real)
+    return <mesh geometry={compound!} material={buildingMaterial()} position={[x, 0.004, z]} rotation-y={rot} castShadow receiveShadow />
   if (kind === 'yamen')
     return (
       <group position={[x, 0, z]} rotation-y={rot}>
@@ -1463,7 +1733,7 @@ function Fort({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
   }
   // camp: tents scattered inside the rampart at true scale, three big ones on the old map
   const tents = real
-    ? Array.from({ length: 60 }, (_, i) => {
+    ? Array.from({ length: 90 }, (_, i) => {
         const r = Math.sqrt(hash(i * 3.1) + 0.5) * 0.42
         const a = (hash(i * 7.7) + 0.5) * Math.PI * 2
         return [Math.cos(a) * r * w, Math.sin(a) * r * d] as [number, number]
@@ -1473,6 +1743,13 @@ function Fort({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
         [1.9, -1.2],
         [1.4, 1.9],
       ] as [number, number][])
+  const camp = useRef<THREE.InstancedMesh>(null!)
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4()
+    tents.forEach(([x, z], i) => camp.current.setMatrixAt(i, m.makeScale(e, e, e).setPosition(x, 0.45 * e, z)))
+    camp.current.instanceMatrix.needsUpdate = true
+    camp.current.computeBoundingSphere()
+  })
   return (
     <group>
       {posts}
@@ -1489,13 +1766,32 @@ function Fort({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
         </mesh>
       </group>
       {/* tents (felt gers at true scale) */}
-      {tents.map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.45 * e, z]} scale={e} castShadow>
-          <coneGeometry args={[0.8, 0.9, 6]} />
-          <meshStandardMaterial color="#d8ccb0" roughness={1} />
-        </mesh>
-      ))}
+      <instancedMesh ref={camp} args={[undefined, undefined, tents.length]} castShadow receiveShadow>
+        <coneGeometry args={[0.8, 0.9, 6]} />
+        <meshStandardMaterial color="#d8ccb0" roughness={1} />
+      </instancedMesh>
     </group>
+  )
+}
+
+/** The bridge of boats at true scale (kit.ts), fitted to the river's banks. */
+function FloatingBridge({ at, height, wl, y }: { at: Battle['structures'][number]; height: HeightFn; wl: number; y: number }) {
+  const { geo, mid } = useMemo(() => {
+    const { from, to } = bridgeSpan(at, height, wl)
+    const mid = (from + to) / 2
+    const t = (-at.rotation * Math.PI) / 180
+    const [cs, sn] = [Math.cos(t), Math.sin(t)]
+    const ground = (x: number, along: number) => {
+      const z = along + mid * 100
+      return (height(at.pos[0] + (x * cs + z * sn) / 100, at.pos[1] + (-x * sn + z * cs) / 100) - wl) * 100
+    }
+    return { geo: floatingBridge((to - from) * 100, ground, at.barrier ? at.size[0] * 50 - 15 : 0), mid }
+  }, [at, height, wl])
+  useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <mesh geometry={geo} position={[0, wl - y, mid]} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.9} side={THREE.DoubleSide} />
+    </mesh>
   )
 }
 
@@ -1507,11 +1803,18 @@ function Fort({ w, d, e = 1 }: { w: number; d: number; e?: number }) {
  */
 function Bridge({ w, d, e = 1, stakes = false }: { w: number; d: number; e?: number; stakes?: boolean }) {
   const k = e < 1 ? e / 0.3 : 1 // heroic scale with a DEM
-  const deckW = e < 1 ? 0.32 * k : w * 0.6
+  const deckW = e < 1 ? 0.4 * k : w * 0.6
   const boatLen = e < 1 ? 0.5 * k : w - 0.6
   const step = e < 1 ? 0.3 * k : 1.3
   const boats = Math.floor(d / step)
   const stake = useRef<THREE.InstancedMesh>(null!)
+  const pontoons = useRef<THREE.InstancedMesh>(null!)
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4()
+    for (let i = 0; i < boats; i++) pontoons.current.setMatrixAt(i, m.makeRotationZ(Math.PI / 2).setPosition(0, e < 1 ? 0.03 * k : 0.12, -d / 2 + step / 2 + i * step))
+    pontoons.current.instanceMatrix.needsUpdate = true
+    pontoons.current.computeBoundingSphere()
+  }, [boats, d, e, k, step])
   const rows = stakes ? [-w / 2 + 0.15, w / 2 - 0.15] : []
   const per = Math.floor(d / (0.32 * k))
   useLayoutEffect(() => {
@@ -1534,12 +1837,10 @@ function Bridge({ w, d, e = 1, stakes = false }: { w: number; d: number; e?: num
         <boxGeometry args={[deckW, e < 1 ? 0.03 * k : 0.12, d]} />
         <meshStandardMaterial color="#8a6a45" roughness={0.9} />
       </mesh>
-      {Array.from({ length: boats }, (_, i) => (
-        <mesh key={i} position={[0, e < 1 ? 0.03 * k : 0.12, -d / 2 + step / 2 + i * step]} rotation-z={Math.PI / 2} castShadow>
-          <capsuleGeometry args={[e < 1 ? 0.07 * k : 0.3, boatLen, 2, 6]} />
-          <meshStandardMaterial color="#5e4630" roughness={0.9} />
-        </mesh>
-      ))}
+      <instancedMesh key={boats} ref={pontoons} args={[undefined, undefined, boats]} castShadow>
+        <capsuleGeometry args={[e < 1 ? 0.07 * k : 0.3, boatLen, 2, 6]} />
+        <meshStandardMaterial color="#5e4630" roughness={0.9} />
+      </instancedMesh>
       {/* handrails along the deck */}
       {[-1, 1].map((sd) => (
         <mesh key={sd} position={[sd * deckW * 0.48, (e < 1 ? 0.09 * k : 0.35) + (e < 1 ? 0.06 * k : 0.25), 0]} castShadow>

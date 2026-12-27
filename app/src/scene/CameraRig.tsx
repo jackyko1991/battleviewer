@@ -22,7 +22,7 @@ export function CameraRig({
   phase: Phase
   height: HeightFn
   compass?: React.RefObject<HTMLElement | SVGElement | null>
-  /** Closest zoom (map units): ~8 m on a true-scale battle, 800 m on the old exaggerated map. */
+  /** Closest zoom (map units): ~600 m on a true-scale battle, near enough to see an army's formation, 800 m on the old exaggerated map. */
   minDistance?: number
 }) {
   const controls = useRef<MapControlsImpl>(null!)
@@ -138,7 +138,7 @@ export function CameraRig({
       zoomSpeed={minDistance < 1 ? 3 : 1}
       zoomToCursor={minDistance < 1}
       maxDistance={260}
-      maxPolarAngle={1.32}
+      maxPolarAngle={1.36}
       screenSpacePanning={false}
     />
   )

@@ -1,8 +1,15 @@
+import { warships } from './boats'
+import { flagMaterial, uWind } from './wind'
+import { riverPath as channelPath } from '../engine/roads'
+import { type Fairway, fairway } from '../engine/fleet'
+import { armyOrder, fleetKinds, fleetOrder, fleetRanks, ROLE, SHIP, siegeRoles } from '../engine/order'
+import { Standards } from './Standards'
+import { buildingMaterial } from './buildings'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { blocksFor, formationSlots, garrisonSlots, hash, MAX_BLOCKS_PER_UNIT, siegeRing } from '../engine/formation'
+import { BLOCK_SPACING, blocksFor, formationSlots, garrisonSlots, hash, MAX_BLOCKS_PER_UNIT, MAX_BLOCKS_REAL, siegeRing } from '../engine/formation'
 import { useViewer } from '../state/store'
 import { detailScale, wallHeight } from './World'
 import { drawChar } from '../ui/banner'
@@ -10,6 +17,7 @@ import { nearestOnPolyline, type HeightFn, riverPath } from '../engine/terrain'
 import { useT } from '../i18n'
 import type { Battle, Phase } from '../schema/battle'
 import { type Fit, useModelParts } from './InstancedModel'
+import { FORM, Masses } from './Masses'
 
 type Unit = Battle['units'][number]
 type State = Phase['units'][number]['state']
@@ -33,7 +41,14 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     const count: number[] = []
     for (const u of all) {
       start.push(total)
-      const n = u.type === 'hero' ? 0 : blocksFor(u.strength.max, u.strength.min)
+      // on a true-scale map a fleet shows its hulls and a battery its engines, not one for every thousand men
+      const men = (u.strength.max + u.strength.min) / 2
+      const n =
+        u.type === 'hero' ? 0
+        : !battle.terrain.dem ? blocksFor(u.strength.max, u.strength.min)
+        : u.type === 'ship' ? (u.fleet?.ships ?? Math.min(60, Math.max(3, Math.round(men / 900))))
+        : u.type === 'siege' ? Math.min(20, Math.max(1, Math.round(men / 300)))
+        : blocksFor(u.strength.max, u.strength.min, MAX_BLOCKS_REAL)
       count.push(n)
       total += n
     }
@@ -72,23 +87,51 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         figSlot[b] = kindBlocks[ki].push(b) - 1
       }
     })
-    return { start, count, total, blockUnit, ship, siege, kinds, kindBlocks, kindStride, figKind, figSlot, cav }
-  }, [all, battle.factions])
+    // ships by kind (engine/order.ts); engines likewise have slots of their own, so nothing is drawn for
+    // the blocks that are neither
+    const fleet: number[][] = Object.values(SHIP).map(() => [])
+    const engine: number[] = []
+    const slotOf = new Int32Array(Math.max(1, total))
+    const shipKind = new Uint8Array(Math.max(1, total))
+    all.forEach((u, ui) => u.type === 'ship' && shipKind.set(fleetKinds(count[ui], u.fleet?.make ?? 'war'), start[ui]))
+    for (let b = 0; b < total; b++) {
+      if (ship[b]) slotOf[b] = fleet[shipKind[b]].push(b) - 1
+      else if (siege[b]) slotOf[b] = engine.push(b) - 1
+    }
+    return { fleet, engine, slotOf, shipKind, start, count, total, blockUnit, ship, siege, kinds, kindBlocks, kindStride, figKind, figSlot, cav }
+  }, [all, battle])
 
-  // DEM battles at heroic RTS scale (World DETAIL_REAL): blocks, figures, ships and engines readable from camera height
+  // DEM battles are at true scale: a block of a thousand men ~70 m wide (Masses), a ~30 m junk, a ~11 m engine
   const K = useMemo(() => {
     const real = detailScale(battle) < 1
-    return real ? { slot: 0.85, fig: 0.41, ship: 0.6, engine: 0.55, v: 0.45, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
+    return real ? { slot: 0.38, fig: 0.09, ship: 0.13, engine: 0.075, v: 0.3, real } : { slot: 1, fig: 1, ship: 1, engine: 1, v: 1, real }
   }, [battle])
   const wallTopH = wallHeight(battle)
+  // where a block may be drawn, also on the march: men on dry ground outside the walls, ships afloat
+  const allowed = useMemo(() => {
+    const wl = battle.terrain.waterLevel
+    const walled = battle.structures.filter((s) => s.kind === 'city')
+    const round = [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]
+    return {
+      land: (x: number, z: number) =>
+        round.every(([dx, dz]) => height(x + dx, z + dz) > wl + 0.02) && !walled.some((s) => Math.abs(x - s.pos[0]) < s.size[0] / 2 + 0.4 && Math.abs(z - s.pos[1]) < s.size[1] / 2 + 0.4),
+      water: (x: number, z: number, big = 1.5) => round.every(([dx, dz]) => height(x + dx * 0.5 * big, z + dz * 0.5 * big) < wl - 0.02),
+    }
+  }, [battle, height])
+  // the fleets' way: the middle of the river, and how much water there is either side of it
+  const way = useMemo((): Fairway | null => (K.real && layout.ship.includes(1) ? fairway(channelPath(battle, height, battle.terrain.river), (x, z) => allowed.water(x, z, 1.5)) : null), [battle, height, layout, K, allowed])
   const sim = useMemo(() => {
     const n = layout.total
     return {
+      // ships on the river: distance along it and out from its middle, now and to come; speed, its limit, heading when there (+1 down the path)
+      sail: new Float32Array(n * 4),
+      pace: new Float32Array(n * 2),
+      head: new Float32Array(n).fill(1),
       cur: new Float32Array(n * 4), // x, z, yaw, scale
       tgt: new Float32Array(n * 4),
       sink: new Float32Array(n), // destroyed units sink
       tSink: new Float32Array(n),
-      slots: new Float32Array(MAX_BLOCKS_PER_UNIT * 2),
+      slots: new Float32Array(Math.max(MAX_BLOCKS_PER_UNIT, MAX_BLOCKS_REAL) * 2),
       unitCur: new Float32Array(all.length * 3), // centre x, z, visible
       unitTgt: new Float32Array(all.length * 3),
       unitKind: new Uint8Array(all.length), // footprint: 0 none, 1 rectangle, 2 ring
@@ -96,7 +139,10 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       unitMoving: new Uint8Array(all.length),
       // soldiers: FIG figures per block, local (x, z, yaw jitter, scale); 0 scale = hidden
       figLocal: new Float32Array(n * FIG * 4),
+      form: new Uint8Array(n), // FORM of each block (true-scale battles)
+      tone: new Float32Array(n * 3), // its colour
       onWall: new Uint8Array(n), // garrison block standing on a wall walk
+      mark: new Uint8Array(n), // carries a standard: 1 a division's, 2 the general's
       last: new Float32Array(n * 5).fill(NaN), // pose the figures were last laid out for
       first: true,
     }
@@ -105,8 +151,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
   // per figure set: [2k] faction-coloured parts (coat, shield), [2k + 1] fixed-colour parts (head, helmet, legs, spear)
   const figMeshes = useRef<(THREE.InstancedMesh | null)[]>([])
   const engines = useRef<THREE.InstancedMesh>(null!) // counterweight trebuchets
-  const hulls = useRef<THREE.InstancedMesh>(null!)
-  const sails = useRef<THREE.InstancedMesh>(null!)
+  // warships by kind: [2k] the parts in the side's colour, [2k + 1] the rest
+  const ships = useRef<(THREE.InstancedMesh | null)[]>([])
 
   // phase -> targets + colours
   useEffect(() => {
@@ -123,9 +169,56 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         sim.unitTgt[ui * 3 + 1] = s.pos[1]
       }
       if (n === 0) return
+      if (way && u.type === 'ship') {
+        if (s) {
+          const f = way.find(s.pos[0], s.pos[1])
+          const a = way.at(f.s)
+          const yaw = (-(s.facing ?? 0) * Math.PI) / 180
+          const dir = -Math.sin(yaw) * a.tx - Math.cos(yaw) * a.tz >= 0 ? 1 : -1
+          const kinds = Array.from(layout.shipKind.subarray(st, st + n))
+          fleetOrder(way, f.s, f.lat, dir, kinds, s.formation, s.state === 'routed' ? 0.35 : 0, sim.slots)
+          // the flagships, and one ship in each squadron's leading rank
+          sim.mark.fill(0, st, st + n)
+          fleetRanks(kinds, s.formation).forEach((rank, i) => rank.ships.forEach((k, j) => (sim.mark[st + k] = kinds[k] === SHIP.tower ? 2 : i % 2 === 0 && j === rank.ships.length >> 1 ? 1 : 0)))
+          for (let k = 0; k < n; k++) {
+            const b = st + k
+            const o = b * 4
+            sim.sail[o + 2] = sim.slots[k * 2]
+            sim.sail[o + 3] = sim.slots[k * 2 + 1]
+            sim.head[b] = dir
+            if (sim.first || sim.cur[o + 3] < 0.05) {
+              // not on the map until now: it is simply there
+              sim.sail[o] = sim.sail[o + 2]
+              sim.sail[o + 1] = sim.sail[o + 3]
+              const p = way.at(sim.sail[o])
+              sim.cur[o + 2] = Math.atan2(-p.tx * dir, -p.tz * dir)
+            }
+            // under way: up to a minute or so for a long reach, never faster than a couple of ship's lengths a second
+            sim.pace[b * 2 + 1] = THREE.MathUtils.clamp(Math.abs(sim.sail[o + 2] - sim.sail[o]) / 45, 0.12, 0.9)
+          }
+        }
+        for (let k = 0; k < n; k++) {
+          const b = st + k
+          sim.tgt[b * 4 + 3] = s ? 1 : 0
+          sim.tSink[b] = s?.state === 'destroyed' ? 1 : 0
+          stateColor(factionColor.get(u.faction) ?? '#888888', s?.state, col)
+          ships.current[layout.shipKind[b] * 2]?.setColorAt(layout.slotOf[b], col)
+          col.toArray(sim.tone, b * 3)
+          sim.form[b] = FORM.none
+          layoutFigures(sim.figLocal, b, 'none')
+        }
+        sim.unitKind[ui] = s ? 1 : 0
+        sim.unitMoving[ui] = s?.state === 'moving' ? 1 : 0
+        return
+      }
       const formation = s?.state === 'routed' ? 'scattered' : (s?.formation ?? 'line')
       const ring = formation === 'siege-ring' && s
       const walls = formation === 'garrison' && s
+      // true scale: every arm in its place (engine/order.ts)
+      const ordered = K.real && s && !walls && (u.type === 'infantry' || u.type === 'cavalry')
+      const horse = u.type === 'cavalry' ? 1 : (battle.factions.find((f) => f.id === u.faction)?.cavalryShare ?? 0)
+      let posts: { role: number; flag?: boolean }[] | null = null
+      sim.mark.fill(0, st, st + n)
       sim.unitKind[ui] = !s ? 0 : ring || walls ? 2 : 1
       sim.unitMoving[ui] = s?.state === 'moving' ? 1 : 0
       sim.unitYaw[ui] = (-(s?.facing ?? 0) * Math.PI) / 180
@@ -133,7 +226,7 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
       else if (ring) {
         // world-aligned ring around the besieged structure; banner/label sit on the side facing
         // away from the nearest other structure, so they don't land on a neighbouring city
-        const r = siegeRing(s.pos, n, standing, sim.slots, K.slot)
+        const r = siegeRing(s.pos, n, standing, sim.slots, K.slot, K.real && u.type !== 'ship' ? allowed.land : undefined)
         let dx = 0
         let dz = -1
         let best = Infinity
@@ -147,21 +240,48 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
             dz = -oz / d
           }
         }
+        if (ordered) posts = siegeRoles(sim.slots, n, horse)
         sim.unitTgt[ui * 3] = s.pos[0] + dx * (r + 2 * K.slot)
         sim.unitTgt[ui * 3 + 1] = s.pos[1] + dz * (r + 2 * K.slot)
+      } else if (ordered) {
+        const order = armyOrder(formation, n, horse)
+        order.forEach((q, k) => sim.slots.set([q.x * BLOCK_SPACING * K.slot, q.z * BLOCK_SPACING * K.slot], k * 2))
+        posts = order
       } else formationSlots(formation, n, sim.slots, K.slot)
       const yaw = ring || walls ? 0 : (-(s?.facing ?? 0) * Math.PI) / 180
       // ships need sea room: spread fleet formations out
       if (u.type === 'ship' && !ring && !walls) for (let k = 0; k < n * 2; k++) sim.slots[k] *= 1.6
       const c = Math.cos(yaw)
       const si = Math.sin(yaw)
+      // true scale: a formation that would lie across a shore moves as a whole, keeping its shape, to the
+      // nearest place where every block (or as many as can) stands on its own side
+      let ox = 0
+      let oz = 0
+      if (K.real && s && !ring && !walls) {
+        const ok = u.type === 'ship' ? (x: number, z: number) => allowed.water(x, z, 2.5) : allowed.land
+        let least = Infinity
+        for (let t = 0; t < 260 && least > 0; t++) {
+          const r = 0.8 * Math.sqrt(t)
+          const dx = Math.cos(t * 2.39996) * r
+          const dz = Math.sin(t * 2.39996) * r
+          let bad = 0
+          for (let k = 0; k < n && bad < least; k++) {
+            const lx = sim.slots[k * 2]
+            const lz = sim.slots[k * 2 + 1]
+            if (!ok(s.pos[0] + dx + lx * c + lz * si, s.pos[1] + dz - lx * si + lz * c)) bad++
+          }
+          if (bad < least) [least, ox, oz] = [bad, dx, dz]
+        }
+        sim.unitTgt[ui * 3] = s.pos[0] + ox
+        sim.unitTgt[ui * 3 + 1] = s.pos[1] + oz
+      }
       for (let k = 0; k < n; k++) {
         const b = st + k
         if (s) {
           const lx = sim.slots[k * 2]
           const lz = sim.slots[k * 2 + 1]
-          let tx = s.pos[0] + lx * c + lz * si
-          let tz = s.pos[1] - lx * si + lz * c
+          let tx = s.pos[0] + ox + lx * c + lz * si
+          let tz = s.pos[1] + oz - lx * si + lz * c
           // ships stay afloat: a slot on the bank is pulled into the channel
           if (u.type === 'ship' && height(tx, tz) > battle.terrain.waterLevel + 0.05 * K.v) {
             const [rx, rz] = nearestOnPolyline(tx, tz, riverPath(battle))
@@ -169,6 +289,18 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
             const keep = Math.min(d, battle.terrain.riverWidth / 2 - 1.2 * K.slot)
             tx = rx + ((tx - rx) / d) * keep
             tz = rz + ((tz - rz) / d) * keep
+          }
+          // true scale: a slot on the wrong side of the shore moves to the nearest place on its own side
+          if (K.real && !ring && !walls) {
+            const ok = u.type === 'ship' ? (x: number, z: number) => allowed.water(x, z, 2.5) : allowed.land
+            for (let t = 1; !ok(tx, tz) && t < 160; t++) {
+              const r = 0.14 * t
+              const a = t * 2.39996
+              if (ok(tx + Math.cos(a) * r, tz + Math.sin(a) * r)) {
+                tx += Math.cos(a) * r
+                tz += Math.sin(a) * r
+              }
+            }
           }
           // garrisons man the wall walk: snap the block onto the nearest wall, facing out
           let wallYaw: number | null = null
@@ -183,17 +315,20 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           sim.onWall[b] = wallYaw === null ? 0 : 1
           // land troops never stand on the river: a ring slot that falls in the water stays empty
           const wet = u.type !== 'ship' && wallYaw === null && height(tx, tz) < battle.terrain.waterLevel + 0.05 * K.v
+          sim.form[b] = u.type === 'ship' || wet ? FORM.none : u.type === 'siege' ? FORM.crew : wallYaw !== null ? FORM.wall : (posts?.[k].role ?? (layout.cav[b] ? FORM.horse : FORM.foot))
+          sim.mark[b] = wet ? 0 : posts ? (posts[k].role === ROLE.command ? 2 : posts[k].flag ? 1 : 0) : walls ? (k % 5 === 2 ? 1 : 0) : u.type === 'siege' && k === 0 ? 1 : 0
           layoutFigures(sim.figLocal, b, u.type === 'ship' || wet ? 'none' : u.type === 'siege' ? 'crew' : wallYaw !== null ? 'wall' : layout.cav[b] ? 'cav' : 'block')
           sim.tgt[b * 4] = tx
           sim.tgt[b * 4 + 1] = tz
-          // garrisons face outward from the centre; besiegers face inward, towards the walls
+          // garrisons face outward from the centre; besiegers face inward, towards the walls, but for the light
+          // horse, who watch the country behind
           sim.tgt[b * 4 + 2] =
             wallYaw !== null
               ? wallYaw
               : formation === 'garrison'
-              ? Math.atan2(-lx, -lz) + Math.PI
+              ? Math.atan2(-lx, -lz)
               : formation === 'siege-ring'
-                ? Math.atan2(-lx, -lz)
+                ? Math.atan2(lx, lz) + (posts?.[k].role === ROLE.light ? Math.PI : 0)
                 : yaw + hash(b) * 0.15
           sim.tgt[b * 4 + 3] = 1
         } else {
@@ -201,7 +336,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         }
         sim.tSink[b] = s?.state === 'destroyed' ? 1 : 0
         stateColor(factionColor.get(u.faction) ?? '#888888', s?.state, col)
-        hulls.current.setColorAt(b, col)
+        if (layout.ship[b]) ships.current[layout.shipKind[b] * 2]?.setColorAt(layout.slotOf[b], col)
+        col.toArray(sim.tone, b * 3)
         const fk = layout.figKind[b]
         const body = fk === NO_FIGS ? null : figMeshes.current[fk * 2]
         const stride = layout.kindStride[fk]
@@ -209,21 +345,23 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         sim.last[b * 5] = NaN // re-lay its figures
       }
     })
-    for (const r of [hulls.current, ...figMeshes.current.filter((_, i) => i % 2 === 0)]) if (r?.instanceColor) r.instanceColor.needsUpdate = true
+    for (const r of [...ships.current.filter((_, i) => i % 2 === 0), ...figMeshes.current.filter((_, i) => i % 2 === 0)]) if (r?.instanceColor) r.instanceColor.needsUpdate = true
     if (sim.first) {
+      const yaws = sim.cur.slice()
       sim.cur.set(sim.tgt)
+      if (way) for (let b = 0; b < layout.total; b++) if (layout.ship[b]) sim.cur[b * 4 + 2] = yaws[b * 4 + 2]
       sim.unitCur.set(sim.unitTgt)
       sim.sink.set(sim.tSink)
       sim.first = false
     }
-  }, [phase, all, layout, sim, factionColor, battle.structures, battle.terrain, height])
+  }, [phase, all, layout, sim, factionColor, battle.structures, battle.terrain, height, allowed, K, way])
 
   const m = useMemo(() => new THREE.Matrix4(), [])
   const q = useMemo(() => new THREE.Quaternion(), [])
   const p = useMemo(() => new THREE.Vector3(), [])
   const sc = useMemo(() => new THREE.Vector3(), [])
+  const tilt = useMemo(() => new THREE.Euler(), [])
   const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
-  const zero = useMemo(() => new THREE.Matrix4().makeScale(0, 0, 0), [])
 
   /** Write the FIG figure matrices of block b (rotation about y, uniform scale) straight into both meshes. */
   const placeFigures = (b: number, bx: number, bz: number, yaw: number, s: number, sink: number, wallTop: number) => {
@@ -264,42 +402,68 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
     }
   }
 
-  useFrame((_, dt) => {
-    const k = 1 - Math.exp(-Math.min(dt, 0.1) * 2.2)
+  /** Move ship b along the river towards its station, bow the way it goes. */
+  const sailOn = (b: number, dt: number) => {
+    const { sail, pace, cur } = sim
+    const o = b * 4
+    const left = sail[o + 2] - sail[o]
+    // gathers way slowly and loses it coming up to its station
+    const want = Math.sign(left) * Math.min(pace[b * 2 + 1], Math.abs(left) * 0.35)
+    pace[b * 2] += (want - pace[b * 2]) * (1 - Math.exp(-dt * 0.9))
+    sail[o] += pace[b * 2] * dt
+    sail[o + 1] += (sail[o + 3] - sail[o + 1]) * (1 - Math.exp(-dt * 0.25))
+    const a = way!.at(sail[o])
+    const lat = THREE.MathUtils.clamp(sail[o + 1], -a.left, a.right)
+    cur[o] = a.x - a.tz * lat
+    cur[o + 1] = a.z + a.tx * lat
+    const dir = Math.abs(left) > 1.2 ? Math.sign(left) : sim.head[b]
+    let turn = Math.atan2(-a.tx * dir, -a.tz * dir) - cur[o + 2]
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+    cur[o + 2] += turn * (1 - Math.exp(-dt * 0.7))
+  }
+
+  useFrame(({ camera }, dt) => {
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) * (K.real ? 1 : 2.2)) // slow enough to watch a line wheel into a ring
     const { cur, tgt } = sim
     let dirty = false
     for (let b = 0; b < layout.total; b++) {
       const i = b * 4
-      cur[i] += (tgt[i] - cur[i]) * k
-      cur[i + 1] += (tgt[i + 1] - cur[i + 1]) * k
-      let dy = tgt[i + 2] - cur[i + 2]
-      dy = Math.atan2(Math.sin(dy), Math.cos(dy))
-      cur[i + 2] += dy * k
+      if (way && layout.ship[b]) sailOn(b, Math.min(dt, 0.1))
+      else {
+        cur[i] += (tgt[i] - cur[i]) * k
+        cur[i + 1] += (tgt[i + 1] - cur[i + 1]) * k
+        let dy = tgt[i + 2] - cur[i + 2]
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy))
+        cur[i + 2] += dy * k
+      }
       cur[i + 3] += (tgt[i + 3] - cur[i + 3]) * k * 1.5
       sim.sink[b] += (sim.tSink[b] - sim.sink[b]) * k
-      const s = Math.max(cur[i + 3], 0.0001)
+      let s = Math.max(cur[i + 3], 0.0001)
       const x = cur[i]
       const z = cur[i + 1]
       const isShip = layout.ship[b] === 1
       const ground = Math.max(height(x, z), battle.terrain.waterLevel)
       const sink = sim.sink[b]
       if (isShip) {
-        p.set(x, ground + 0.02 * K.ship - sink * 0.6 * K.ship, z)
-        q.setFromAxisAngle(up, cur[i + 2])
+        // lifting on the water, heeled a little by the wind and more in a gust
+        const t = uWind.value.z
+        const beat = Math.sin(t * 0.9 + b * 1.7)
+        p.set(x, ground + (0.02 + 0.006 * Math.sin(t * 1.3 + b * 2.3)) * K.ship - sink * 0.6 * K.ship, z)
+        const across = Math.cos(cur[i + 2]) * uWind.value.x - Math.sin(cur[i + 2]) * uWind.value.y
+        q.setFromEuler(tilt.set(0.012 * Math.sin(t * 1.1 + b), cur[i + 2], -across * (0.05 + 0.025 * beat) + 0.012 * beat, 'YXZ'))
+        // true size near by, up to 2.5 times it from high up, as the supply boats
+        const big = K.real ? THREE.MathUtils.clamp(Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z) / 24, 1, 2.5) : 1
+        s = K.real && !allowed.water(x, z, big) ? 0.0001 : s * big
         sc.set(s * K.ship, s * (1 - sink * 0.5) * K.ship, s * K.ship)
         m.compose(p, q, sc)
-        hulls.current.setMatrixAt(b, m)
-        sails.current.setMatrixAt(b, m)
-        engines.current.setMatrixAt(b, zero)
+        for (const d of [0, 1]) ships.current[layout.shipKind[b] * 2 + d]?.setMatrixAt(layout.slotOf[b], m)
       } else {
-        hulls.current.setMatrixAt(b, zero)
-        sails.current.setMatrixAt(b, zero)
         const siege = layout.siege[b] === 1
         p.set(x, ground - sink * 0.3 * K.engine, z)
         q.setFromAxisAngle(up, cur[i + 2])
         sc.set(s * 0.9 * K.engine, s * 0.9 * (1 - sink * 0.6) * K.engine, s * 0.9 * K.engine)
         m.compose(p, q, sc)
-        engines.current.setMatrixAt(b, siege ? m : zero)
+        if (siege) engines.current.setMatrixAt(layout.slotOf[b], m)
       }
       // lay out this block's figures only when its pose has changed
       const L = b * 5
@@ -318,31 +482,37 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
         dirty = true
       }
     }
-    for (const r of [hulls, sails, engines]) r.current.instanceMatrix.needsUpdate = true
+    for (const r of [...ships.current, engines.current]) if (r) r.instanceMatrix.needsUpdate = true
     if (dirty) for (const r of figMeshes.current) if (r) r.instanceMatrix.needsUpdate = true
     for (let u = 0; u < all.length; u++) {
       const i = u * 3
-      sim.unitCur[i] += (sim.unitTgt[i] - sim.unitCur[i]) * k
-      sim.unitCur[i + 1] += (sim.unitTgt[i + 1] - sim.unitCur[i + 1]) * k
+      if (way && all[u].type === 'ship' && layout.count[u]) {
+        // a fleet's standard goes with its ships
+        const b = (layout.start[u] + (layout.count[u] >> 1)) * 4
+        sim.unitCur[i] = cur[b]
+        sim.unitCur[i + 1] = cur[b + 1]
+      } else {
+        sim.unitCur[i] += (sim.unitTgt[i] - sim.unitCur[i]) * k
+        sim.unitCur[i + 1] += (sim.unitTgt[i + 1] - sim.unitCur[i + 1]) * k
+      }
       sim.unitCur[i + 2] += (sim.unitTgt[i + 2] - sim.unitCur[i + 2]) * k * 1.5
     }
   })
 
   const soldier = useMemo(() => soldierGeometry(), [])
   const engineGeom = useMemo(() => trebuchetGeometry(), [])
-  const hullGeom = useMemo(() => hullGeometry(), [])
-  const sailGeom = useMemo(() => sailGeometry(), [])
+  const cloth = useMemo(() => flagMaterial(), [])
+  const shipGeom = useMemo(() => warships(0.01 / 0.13), [])
   // pipeline models (pipeline/make_assets.py) replace the procedural shapes once loaded
-  const junk = useModelParts('ship_junk', shipFit)
   const treb = useModelParts('trebuchet_huihui', engineFit)
   const n = Math.max(1, layout.total)
 
   // hovering a block shows its unit's label
   const setHi = useViewer((st) => st.setHiUnit)
-  const onMove = (e: { instanceId?: number; stopPropagation: () => void }) => {
+  const onMoveBlock = (blocks: number[], e: { instanceId?: number; stopPropagation: () => void }) => {
     if (e.instanceId === undefined) return
     e.stopPropagation()
-    setHi(all[layout.blockUnit[e.instanceId]]?.id ?? null)
+    setHi(all[layout.blockUnit[blocks[e.instanceId]]]?.id ?? null)
   }
   const onMoveFig = (kind: number, e: { instanceId?: number; stopPropagation: () => void }) => {
     if (e.instanceId === undefined) return
@@ -355,7 +525,8 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
 
   return (
     <>
-      {layout.kinds.map((name, ki) => (
+      {K.real && <Masses n={n} sim={sim} height={height} waterLevel={battle.terrain.waterLevel} wallTop={wallTopH} allowed={(b, x, z) => sim.onWall[b] === 1 || allowed.land(x, z)} onHover={(b) => setHi(b === null ? null : (all[layout.blockUnit[b]]?.id ?? null))} />}
+      {(K.real ? [] : layout.kinds).map((name, ki) => (
         <FigureSet
           key={name}
           name={name}
@@ -367,16 +538,19 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
           onOut={onOut}
         />
       ))}
-      <instancedMesh ref={engines} args={[undefined, undefined, n]} geometry={treb?.fixed ?? engineGeom} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
+      <instancedMesh ref={engines} args={[undefined, undefined, Math.max(1, layout.engine.length)]} visible={layout.engine.length > 0} geometry={treb?.fixed ?? engineGeom} frustumCulled={false} castShadow onPointerMove={(e) => onMoveBlock(layout.engine, e)} onPointerOut={onOut}>
         <meshStandardMaterial vertexColors roughness={0.85} />
       </instancedMesh>
-      <instancedMesh ref={hulls} args={[undefined, undefined, n]} geometry={junk?.tinted ?? hullGeom} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
-        <meshStandardMaterial roughness={0.75} side={junk ? THREE.DoubleSide : THREE.FrontSide} />
-      </instancedMesh>
-      <instancedMesh ref={sails} args={[undefined, undefined, n]} geometry={junk?.fixed ?? sailGeom} frustumCulled={false} castShadow onPointerMove={onMove} onPointerOut={onOut}>
-        {/* the junk's fixed parts carry their own colours (hull timber, matting sails); the procedural sail is plain canvas */}
-        <meshStandardMaterial key={junk ? 'model' : 'proc'} vertexColors={!!junk} color={junk ? '#ffffff' : '#efe6d0'} roughness={0.9} side={THREE.DoubleSide} />
-      </instancedMesh>
+      {layout.fleet.map((blocks, kind) =>
+        blocks.length
+          ? [shipGeom[kind].tinted, shipGeom[kind].fixed].map((geometry, d) => (
+              <instancedMesh key={`${kind}-${d}-${blocks.length}`} ref={(el) => void (ships.current[kind * 2 + d] = el)} args={[geometry, undefined, blocks.length]} frustumCulled={false} castShadow receiveShadow onPointerMove={(e) => onMoveBlock(blocks, e)} onPointerOut={onOut}>
+                {d ? <primitive object={buildingMaterial('moving')} attach="material" /> : <primitive object={cloth} attach="material" />}
+              </instancedMesh>
+            ))
+          : null,
+      )}
+      {K.real && <Standards n={n} sim={sim} ship={layout.ship} height={height} waterLevel={battle.terrain.waterLevel} wallTop={wallTopH} allowed={(b, x, z) => sim.onWall[b] === 1 || (layout.ship[b] ? allowed.water(x, z, 1) : allowed.land(x, z))} />}
       <Footprints all={all} layout={layout} sim={sim} height={height} waterLevel={battle.terrain.waterLevel} factionColor={factionColor} k={K.slot} />
       {all.map((u, ui) => (
         <Banner
@@ -400,11 +574,6 @@ export function Units({ battle, height, phase }: { battle: Battle; height: Heigh
 /** Pipeline models in figure units: figures are modelled in metres (0.2 units a metre, as the procedural soldier). */
 const FIG_M = 0.2
 const figFit: Fit = () => ({ s: FIG_M })
-/** The junk to the procedural hull's length, sitting a little into the water. */
-const shipFit: Fit = (i) => {
-  const s = 2.4 / i.footprint[1]
-  return { s, y: -i.height * 0.06 * s }
-}
 /** The trebuchet to the procedural engine's height. */
 const engineFit: Fit = (i) => ({ s: 1.6 / i.height })
 
@@ -429,36 +598,6 @@ function FigureSet(props: {
       </instancedMesh>
     </>
   )
-}
-
-/** River warship: a long pointed hull (along z, bow at -z) with a raised stern deck. */
-function hullGeometry() {
-  const s = new THREE.Shape()
-  s.moveTo(0, -1.25)
-  s.quadraticCurveTo(0.5, -0.7, 0.48, 0.2)
-  s.lineTo(0.42, 1.05)
-  s.lineTo(-0.42, 1.05)
-  s.lineTo(-0.48, 0.2)
-  s.quadraticCurveTo(-0.5, -0.7, 0, -1.25)
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.32, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 })
-  g.rotateX(Math.PI / 2) // shape's y becomes z, extrusion goes down
-  g.translate(0, 0.34, 0)
-  const deck = new THREE.BoxGeometry(0.7, 0.22, 0.5).translate(0, 0.44, 0.75)
-  return mergeGeoms([g.toNonIndexed(), deck.toNonIndexed()])
-}
-
-/** Junk rig: fore-and-aft lug sails (main + fore) in the hull's plane, slightly bellied, on masts. */
-function sailGeometry() {
-  const lug = (r: number, h: number, theta: number, y: number, z: number) =>
-    new THREE.CylinderGeometry(r, r, h, 8, 4, true, -theta / 2, theta)
-      .translate(0, 0, -r + 0.18) // arc bellies out to +x by ~0.18
-      .rotateY(Math.PI / 2) // sail plane along the hull (z)
-      .translate(0, y, z)
-  const main = lug(3, 1.15, 0.36, 1.3, 0.2)
-  const fore = lug(2.2, 0.75, 0.32, 1.0, -0.7)
-  const mainMast = new THREE.CylinderGeometry(0.04, 0.05, 2.1, 5).translate(0, 1.1, 0.2)
-  const foreMast = new THREE.CylinderGeometry(0.035, 0.045, 1.5, 5).translate(0, 0.8, -0.7)
-  return mergeGeoms([main.toNonIndexed(), fore.toNonIndexed(), mainMast.toNonIndexed(), foreMast.toNonIndexed()])
 }
 
 function mergeGeoms(parts: THREE.BufferGeometry[]) {
@@ -525,14 +664,15 @@ function Footprints(props: {
       const st = layout.start[ui]
       let cx = 0
       let cz = 0
-      for (let k = 0; k < n; k++) {
-        cx += sim.cur[(st + k) * 4]
-        cz += sim.cur[(st + k) * 4 + 1]
+      for (let b = 0; b < n; b++) {
+        cx += sim.cur[(st + b) * 4]
+        cz += sim.cur[(st + b) * 4 + 1]
       }
       cx /= n
       cz /= n
       const y = Math.max(height(cx, cz), waterLevel) + 0.12 * k * k
       if (kind === 2) {
+        if (k < 1) return // true scale: the ring of blocks itself shows it
         let r = 0
         for (let k = 0; k < n; k++) r += Math.hypot(sim.cur[(st + k) * 4] - cx, sim.cur[(st + k) * 4 + 1] - cz)
         r /= n
@@ -558,6 +698,7 @@ function Footprints(props: {
         minz = Math.min(minz, lz)
         maxz = Math.max(maxz, lz)
       }
+      if (k < 1 && all[ui].type === 'ship') return // a fleet's box would lie across the banks
       rect.visible = true
       rect.position.set(cx, y, cz)
       rect.rotation.set(-Math.PI / 2, 0, yaw)
@@ -701,7 +842,7 @@ function Banner(props: {
     const gy = Math.max(height(x, z), waterLevel)
     group.current.position.set(x, gy + (real ? 0.002 : 0.2), z)
     // true scale: a ~9 m standard up close, a legible marker from afar (like Total War's unit flags)
-    const ds = real ? Math.min(1, Math.max(0.02, camera.position.distanceTo(group.current.position) * 0.0055)) : 1
+    const ds = real ? Math.min(1.7, Math.max(0.05, camera.position.distanceTo(group.current.position) * 0.0085)) : 1
     group.current.scale.setScalar(Math.max(vis, 0.001) * ds)
     group.current.rotation.z = fallen ? 0.9 : 0
     if (label.current) label.current.style.opacity = showLabel ? String(Math.min(1, vis)) : '0'

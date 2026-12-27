@@ -52,7 +52,7 @@ export function loadWater(name: string, half: number): Promise<WaterSdf | null> 
         g.drawImage(bmp, 0, 0)
         const px = g.getImageData(0, 0, bmp.width, bmp.height).data
         const d = new Float32Array(bmp.width * bmp.height)
-        for (let i = 0; i < d.length; i++) d[i] = (px[i * 4] - 128) / 12
+        for (let i = 0; i < d.length; i++) d[i] = (px[i * 4] - 128) / 48
         return { n: bmp.width, half, d }
       })
       .catch(() => null)
@@ -92,13 +92,18 @@ export function sampleDem(d: Dem, x: number, z: number): number {
 }
 
 /**
- * Battles with a DEM keep the real terrain's shape with its relief exaggerated, so the hills frame
- * the valley at RTS camera height; models are at a heroic, readable scale (see World DETAIL_REAL).
+ * Battles with a DEM keep the real terrain's shape with its relief exaggerated, a little so the
+ * hills frame the valley; everything built or grown on it is at true scale (see engine/city DETAIL_REAL).
  */
-export const RELIEF_X = 3
+export const RELIEF_X = 1.5
 
 /** With a traced river, the bed shelves to full depth over this distance from the shore (map units). */
 const SHELF = 1.5
+/**
+ * The shore on real ground: the land and the bed run dead straight through the waterline at this slope, so
+ * however coarse the ground mesh, land and water meet in one clean line, with firm ground close behind it.
+ */
+const SHORE = 0.16
 
 export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): HeightFn {
   const { riverWidth, waterLevel, hills } = b.terrain
@@ -112,9 +117,9 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
   // with a DEM: a channel deep enough to read, in banks shelving over ~200 m;
   // the procedural ground keeps its old profile
   const real = !!dem
-  const depth = real ? 0.3 : 1.2
+  const depth = real ? 0.2 : 1.2
   const bankW = real ? 2.2 : 9
-  const bankLevel = waterLevel + (real ? 0.07 : 0.6)
+  const bankLevel = waterLevel + (real ? 0.08 : 0.6)
   const padRamp = real ? 2 : 4
 
   const baseHeight = (x: number, z: number) => {
@@ -131,7 +136,7 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
     return h
   }
 
-  const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.08 : 0), baseHeight(p.pos[0], p.pos[1])))
+  const padLevel = pads.map((p) => Math.max(bankLevel + (real ? 0.02 : 0), baseHeight(p.pos[0], p.pos[1])))
   // walled towns keep a strip of firm bank (quay, landing, riverside street) round the wall: the river
   // and the moat are carved only beyond it, so the wall never stands straight up out of the water
   const berm = real ? 0.55 : 2
@@ -172,20 +177,31 @@ export function makeHeightFn(b: Battle, dem?: Dem, water?: WaterSdf | null): Hei
       const t = smoothstep(0, padRamp, Math.hypot(dx, dz))
       h = lerp(padLevel[i], h, t)
     })
-    // carve each channel: a bed below the water, then a shelving bank rising to the plain
-    for (let ci = 0; ci < channels.length; ci++) {
+    if (real) {
+      // distance to the nearest waterline, + on land
+      let d = Infinity
+      for (let ci = 0; ci < channels.length; ci++) {
+        let c = dist(ci, x, z) - channels[ci].half
+        // moats and streams are drawn as plain paths: their banks slump, silt up and wander a little
+        if (!channels[ci].sdf && Math.abs(c) < 1) c += (1 - c * c) * (0.2 * valueNoise(x * 0.55 + 7.3, z * 0.55 - 2.9) + 0.13 * valueNoise(x * 1.5 - 4.1, z * 1.5 + 8.7))
+        // where two waters meet, the point of land between them is worn round
+        const near = Math.max(0, 0.4 - Math.abs(d - c)) / 0.4
+        d = Math.min(d, c) - near * near * 0.1
+      }
+      if (d < 0) h = waterLevel + Math.max(-depth, d * SHORE)
+      else {
+        const low = waterLevel + Math.min(bankLevel - waterLevel, d * SHORE)
+        h = lerp(low, Math.max(h, bankLevel), smoothstep(0, bankW, d))
+      }
+    }
+    // the old map: carve each channel: a bed below the water, then a shelving bank rising to the plain
+    for (let ci = 0; !real && ci < channels.length; ci++) {
       const ch = channels[ci]
       const d = dist(ci, x, z)
       if (d >= ch.half + bankW) continue
       const bed = waterLevel - depth
       if (d < ch.half) h = Math.min(h, lerp(bed, waterLevel - depth * 0.12, smoothstep(ch.half * 0.15, ch.half, d)))
       else h = Math.min(h, lerp(waterLevel - depth * 0.12, Math.max(h, bankLevel), smoothstep(ch.half, ch.half + bankW, d) ** 0.8))
-    }
-    // with real relief, anything left below the water (old channels, modern reservoir) becomes shoal just above it
-    if (real) {
-      let inChannel = false
-      for (let ci = 0; ci < channels.length; ci++) if (dist(ci, x, z) < channels[ci].half + 0.2) inChannel = true
-      if (!inChannel && h < waterLevel + 0.05) h = waterLevel + 0.05 + Math.max(0, h - waterLevel) * 0.3
     }
     for (const { i, ring, berm: bm, ramp } of rings) {
       const d = inRing(x, z, ring) ? 0 : distToPolyline(x, z, [...ring, ring[0]])

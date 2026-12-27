@@ -1,9 +1,10 @@
-import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { hash } from '../engine/formation'
 import type { HeightFn } from '../engine/terrain'
 import type { Battle } from '../schema/battle'
+import { CLOUDS, uCloud } from './clouds'
 import { useLandCover } from './landcover'
 import { SKY_HORIZON, SKY_ZENITH, SUN_POSITION } from './sky'
 import { tacticalLayers } from './tactical'
@@ -54,11 +55,15 @@ uniform float uFoam;
 uniform float uLines;   // painted-map wave lines following the shore, seen from high up
 uniform vec4 uBridge;   // a floating bridge's centre (xz) and the half size of its row of boats, 0 for none
 uniform vec2 uBridgeDir; // the direction of its first axis
+uniform sampler2D uMirror; // the scene seen in the water (useMirror)
+uniform mat4 uMirrorM;     // world position -> its place in that picture
+uniform float uMirrorOn;   // 0..1: fades out high up, where nothing standing on the bank would show
 uniform sampler2D uZones; // operations map (tactical.ts): faction tint
 uniform sampler2D uFronts; // and fronts / borders
 varying vec3 vWorld;
 varying vec2 vMapUv;
 
+${CLOUDS}
 vec4 ripple(vec2 p) { vec4 t = texture2D(uRipple, p); return vec4(t.xyz * 2.0 - 1.0, t.a); }
 
 void main() {
@@ -83,9 +88,14 @@ void main() {
   vec4 a = mix(ripple(p0 * uScale * 0.085 + idle), ripple(p1 * uScale * 0.085 + idle), m);
   vec4 b = mix(ripple(p0 * uScale * 0.19 - idle), ripple(p1 * uScale * 0.19 - idle), m);
   vec4 c = ripple(p * uScale * 0.023 + idle * 0.3);
+  // close to the water: wavelets a few metres long, carried at the current's own pace
+  float near = uLines * (1.0 - smoothstep(2.0, 14.0, dist));
+  vec2 dn = vel * 0.22;
+  vec4 e = mix(ripple((p - dn * (f0 - 0.5)) * 2.3 + idle * 2.0), ripple((p - dn * (f1 - 0.5)) * 2.3 + 0.37 + idle * 2.0), m);
+  vec4 g = ripple(mat2(0.8, -0.6, 0.6, 0.8) * p * 7.1 - idle * 5.0) * (1.0 - smoothstep(0.8, 5.0, dist));
   float fine = 1.0 - smoothstep(15.0, 90.0, dist);  // ripples settle into a calm sheet far away
   float calm = mix(0.35, 1.0, fine) * mix(0.55, 1.0, smoothstep(0.0, 0.35, length(vel)));
-  vec2 slope = (a.xy * 0.3 + b.xy * 0.25 * fine + c.xy * 0.12) * uBump * calm;
+  vec2 slope = (a.xy * 0.3 * (1.0 - 0.75 * near) + b.xy * 0.25 * fine * (1.0 - 0.5 * near) + c.xy * 0.12 + (e.xy * 0.26 + g.xy * 0.18) * near) * uBump * calm;
   vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
   float wave = a.w * 0.5 + b.w * 0.25 + c.w * 0.5; // 0..1.25
 
@@ -97,22 +107,34 @@ void main() {
   float path = depth * uDepthScale * (1.0 + 0.6 * (1.0 - NdV));
   vec3 T = exp(-uAbsorb * path);
   vec3 body = uBody * (0.85 + 0.3 * max(dot(n, uSunDir), 0.0)) * mix(vec3(1.0), vec3(1.5, 1.35, 1.05), T);
+  float sunlit = cloudLight(vWorld);
+  body *= 0.4 + 0.6 * sunlit;
   float solid = 1.0 - dot(T, vec3(0.3, 0.5, 0.2));
 
   // the scene's own sky: the horizon's haze at grazing angles, the blue overhead
   vec3 R = reflect(-V, n);
   vec3 sky = mix(uSkyHorizon, uSkyZenith, smoothstep(-0.02, 0.45, abs(R.y)));
+  if (uMirrorOn > 0.0) {
+    // what stands on the banks, and the sky behind it: broken up by the ripples, more so further along the
+    // line of sight, and stretched down towards the eye as on real moving water
+    vec4 mp = uMirrorM * vec4(vWorld, 1.0);
+    vec2 muv = mp.xy / mp.w + vec2(n.x, n.z * 1.6) * mix(0.07, 0.022, smoothstep(3.0, 22.0, dist));
+    vec3 seen = texture2D(uMirror, muv).rgb * 0.6 + texture2D(uMirror, muv + vec2(0.0, n.z * 0.05 + 0.004)).rgb * 0.4;
+    sky = mix(sky, seen, uMirrorOn * (1.0 - smoothstep(4.0, 13.0, dist)));
+    float glass = 0.07 + 0.93 * pow(1.0 - max(dot(normalize(vec3(n.x * 0.5, 1.0, n.z * 0.5)), V), 0.0), 4.0);
+    fres = mix(fres, clamp(glass, 0.0, 0.72), uMirrorOn);
+  }
   float alpha = solid * (1.0 - fres) + fres;
   vec3 col = (body * solid * (1.0 - fres) + sky * fres) / max(alpha, 1e-3);
 
   // sun: a broad sheen plus tight glitter on the ripple facets
   float sd = max(dot(R, uSunDir), 0.0);
-  col += uSunColor * (pow(sd, 60.0) * 0.35 + pow(sd, 900.0) * 6.0) * uGlint;
+  col += uSunColor * (pow(sd, 60.0) * 0.35 + pow(sd, 900.0) * 6.0) * uGlint * sunlit * sunlit;
 
   // foam, broken up by the drifting ripples: lapping at the shore, and trailing from a bridge's boats
-  float lace = smoothstep(0.52, 0.78, a.w * 0.65 + b.w * 0.5);
-  float lap = 0.05 + 0.025 * sin(uTime * 0.8 + c.w * 9.0);
-  float shore = (1.0 - smoothstep(lap * 0.4, lap + 0.05, depth)) * smoothstep(0.0, 0.012, depth) * lace;
+  float lace = smoothstep(0.52, 0.78, mix(a.w * 0.65 + b.w * 0.5, e.w * 0.8 + b.w * 0.35, near));
+  float lap = mix(0.05, 0.02, uLines) + mix(0.025, 0.012, uLines) * sin(uTime * 0.8 + c.w * 9.0);
+  float shore = (1.0 - smoothstep(lap * 0.4, lap + mix(0.05, 0.03, uLines), depth)) * smoothstep(0.0, 0.012, depth) * lace;
   float crest = smoothstep(1.1, 1.24, wave + 0.08 * b.w) * 0.5 * fine;
   float pier = 0.0;
   if (uBridge.z > 0.0) {
@@ -120,25 +142,24 @@ void main() {
     vec2 q = abs(vec2(dot(d, uBridgeDir), dot(d, vec2(-uBridgeDir.y, uBridgeDir.x)))) - uBridge.zw;
     float bd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
     float lee = 0.5 + 0.5 * dot(normalize(d + 1e-4), normalize(vel + 1e-4));
-    pier = (1.0 - smoothstep(0.0, mix(0.05, 0.9, lee * lee), max(bd, 0.0))) * lace * smoothstep(0.05, 0.3, length(vel));
+    pier = (1.0 - smoothstep(0.0, mix(0.02, 0.22, lee * lee), max(bd, 0.0))) * lace * smoothstep(0.05, 0.3, length(vel));
   }
-  float foam = clamp(shore * 0.8 + crest + pier * 0.6, 0.0, 1.0) * uFoam * mix(0.3, 1.0, fine);
+  float foam = clamp(shore * mix(0.8, 0.45, uLines) + crest + pier * mix(0.6, 0.3, near), 0.0, 1.0) * uFoam * mix(0.3, 1.0, fine) * (1.0 - 0.45 * near);
 
-  // map-painting style, from high up: two white wave lines that follow the shore, breathing in and out
+  // from high up: one pale, broken line of surf just off the bank, in place of the lace too fine to see
   float high = uLines * smoothstep(12.0, 45.0, cameraPosition.y);
-  float l1c = 0.07 + 0.025 * sin(uTime * 0.7 + p.x * 0.21 + p.y * 0.17);
-  float l2c = 0.24 + 0.04 * sin(uTime * 0.45 - p.x * 0.13 + p.y * 0.19);
-  float l1 = smoothstep(l1c - 0.03, l1c, depth) * (1.0 - smoothstep(l1c, l1c + 0.03, depth));
-  float l2 = smoothstep(l2c - 0.035, l2c, depth) * (1.0 - smoothstep(l2c, l2c + 0.035, depth));
-  foam = clamp(foam + (l1 + l2 * 0.6) * smoothstep(0.1, 0.45, c.w + 0.45 * a.w) * high, 0.0, 1.0);
+  float l1c = 0.09 + 0.02 * sin(uTime * 0.7 + p.x * 0.21 + p.y * 0.17);
+  float l1 = smoothstep(0.0, l1c, depth) * (1.0 - smoothstep(l1c, l1c + 0.12, depth));
+  foam = clamp(foam + l1 * 0.3 * smoothstep(0.25, 0.7, c.w + 0.45 * a.w) * high, 0.0, 1.0);
   col = mix(col, vec3(0.90, 0.90, 0.86), foam);
-  alpha = max(alpha, foam);
+  alpha = max(max(alpha, foam), 0.8 * uLines); // water right up to its edge: one clear line, no film over the land
 
   // operations map, carried across the water (canvas row 0 = north)
   vec2 tuv = vec2(vMapUv.x, 1.0 - vMapUv.y);
   vec4 zo = texture2D(uZones, tuv);
   col = mix(col, zo.rgb * 0.85, zo.a * 0.25);
   vec4 lo = texture2D(uFronts, tuv);
+  lo.a *= mix(1.0, smoothstep(3.0, 13.0, dist), uLines); // as on land
   col = mix(col, lo.rgb, lo.a);
   alpha = max(alpha, lo.a);
 
@@ -163,7 +184,7 @@ export function Water({ battle, height }: { battle: Battle; height: HeightFn }) 
     const dio = !!battle.terrain.dem
     // depth below the waterline, sampled from the terrain
     const N = dio ? 1024 : 512
-    const depthScale = dio ? 0.27 : 1.1
+    const depthScale = dio ? 0.18 : 1.1
     const dd = new Uint8Array(N * N * 4)
     const wl = battle.terrain.waterLevel
     for (let j = 0; j < N; j++)
@@ -204,14 +225,18 @@ export function Water({ battle, height }: { battle: Battle; height: HeightFn }) 
           uGlint: { value: dio ? 0.35 : 1 },
           uFoam: { value: dio ? 0.8 : 1 },
           uLines: { value: dio ? 1 : 0 },
-          uBridge: { value: bridge ? new THREE.Vector4(bridge.pos[0], bridge.pos[1], bridge.size[0] * 0.16, bridge.size[1] / 2) : new THREE.Vector4() },
+          uBridge: { value: bridge ? new THREE.Vector4(bridge.pos[0], bridge.pos[1], battle.terrain.dem ? 0.09 : bridge.size[0] * 0.16, bridge.size[1] / 2) : new THREE.Vector4() },
           uBridgeDir: { value: new THREE.Vector2(Math.cos(turn), Math.sin(turn)) },
+          uMirror: { value: null },
+          uMirrorM: { value: new THREE.Matrix4() },
+          uMirrorOn: { value: 0 },
           uZones: { value: null },
           uFronts: { value: null },
         },
       ]),
     })
     // textures must not go through UniformsUtils.merge (it clones them)
+    mat.uniforms.uCloud = uCloud
     mat.uniforms.uRipple.value = rippleNormals()
     mat.uniforms.uDepth.value = depthTex
     mat.uniforms.uFlow.value = uniformFlow(battle)
@@ -256,7 +281,72 @@ export function Water({ battle, height }: { battle: Battle; height: HeightFn }) 
   useFrame((_, dt) => {
     mat.uniforms.uTime.value += dt
   })
+  useMirror(mat, battle.terrain.waterLevel, !!battle.terrain.dem)
   return <mesh geometry={geo} material={mat} position-y={battle.terrain.waterLevel} />
+}
+
+/**
+ * The river as a mirror: near the ground, the scene is drawn once more from below the water at half size,
+ * without shadows' own passes or anything see-through (the operations map's arrows, lines and labels are
+ * drawn on the map, not standing in the world), and the water shader looks it up.
+ */
+function useMirror(mat: THREE.ShaderMaterial, wl: number, on: boolean) {
+  const gl = useThree((s) => s.gl)
+  const rt = useMemo(() => new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 0 }), [])
+  useEffect(() => () => rt.dispose(), [rt])
+  const v = useMemo(() => ({ cam: new THREE.PerspectiveCamera(), dir: new THREE.Vector3(), up: new THREE.Vector3(), size: new THREE.Vector2(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4(), bias: new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1) }), [])
+  const hidden = useRef<THREE.Object3D[]>([])
+  useFrame(({ camera, scene }) => {
+    const over = camera.position.y - wl
+    const k = on ? 1 - THREE.MathUtils.smoothstep(over, 14, 30) : 0
+    mat.uniforms.uMirrorOn.value = k
+    if (k <= 0 || over < 0.05) return
+    gl.getDrawingBufferSize(v.size)
+    const [w, h] = [Math.max(2, v.size.x >> 1), Math.max(2, v.size.y >> 1)]
+    if (rt.width !== w || rt.height !== h) rt.setSize(w, h)
+    // the camera, turned over in the water's surface
+    camera.updateMatrixWorld()
+    const { cam } = v
+    const main = camera as THREE.PerspectiveCamera
+    camera.getWorldDirection(v.dir)
+    v.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
+    cam.position.set(camera.position.x, 2 * wl - camera.position.y, camera.position.z)
+    cam.up.set(v.up.x, -v.up.y, v.up.z).negate()
+    cam.lookAt(cam.position.x + v.dir.x, cam.position.y - v.dir.y, cam.position.z + v.dir.z)
+    cam.near = main.near
+    cam.far = main.far
+    cam.updateMatrixWorld()
+    cam.projectionMatrix.copy(main.projectionMatrix)
+    mat.uniforms.uMirrorM.value.copy(v.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse)
+    // cut away all that lies under the surface: the near plane is laid along the water
+    v.plane.set(v.up.set(0, 1, 0), -wl + 0.002).applyMatrix4(cam.matrixWorldInverse)
+    const P = cam.projectionMatrix.elements
+    v.clip.set(v.plane.normal.x, v.plane.normal.y, v.plane.normal.z, v.plane.constant)
+    v.q.set((Math.sign(v.clip.x) + P[8]) / P[0], (Math.sign(v.clip.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14])
+    v.clip.multiplyScalar(2 / v.clip.dot(v.q))
+    P[2] = v.clip.x
+    P[6] = v.clip.y
+    P[10] = v.clip.z + 1
+    P[14] = v.clip.w
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+    // nothing see-through
+    const out = hidden.current
+    out.length = 0
+    scene.traverseVisible((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined
+      if ((m && !Array.isArray(m) && m.transparent) || o.userData.mirrored === false) out.push(o)
+    })
+    for (const o of out) o.visible = false
+    const [target, auto] = [gl.getRenderTarget(), gl.shadowMap.autoUpdate]
+    gl.shadowMap.autoUpdate = false
+    gl.setRenderTarget(rt)
+    gl.clear()
+    gl.render(scene, cam)
+    gl.setRenderTarget(target)
+    gl.shadowMap.autoUpdate = auto
+    for (const o of out) o.visible = true
+    mat.uniforms.uMirror.value = rt.texture
+  })
 }
 
 /** Tileable ripple normal map from a sum of integer-frequency waves. */

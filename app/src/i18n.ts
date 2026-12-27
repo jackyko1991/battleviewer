@@ -12,6 +12,8 @@ const ui = {
   next: { zh: '下一階段', en: 'Next phase' },
   supply: { zh: '補給線', en: 'Supply lines' },
   troops: { zh: '立體部隊', en: '3D troops' },
+  fold: { zh: '收起', en: 'Fold panel' },
+  unfold: { zh: '展開', en: 'Unfold panel' },
   layers: { zh: '地圖', en: 'Map' },
   terrain: { zh: '地形', en: 'Terrain' },
   satellite: { zh: '現代衛星', en: 'Today (satellite)' },

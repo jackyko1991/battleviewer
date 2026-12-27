@@ -153,10 +153,10 @@ function BattleViewInner({ battle, params }: { battle: Battle; params: BattlePar
             <Structures battle={battle} height={height} phase={phase} />
             {showUnits && <Units battle={battle} height={height} phase={phase} />}
             {showTactical && <Arrows battle={battle} height={height} phase={phase} />}
-            {showLabels && <Counters battle={battle} height={height} phase={phase} />}
+            {showLabels && <Counters battle={battle} height={height} phase={phase} earlier={phases.slice(0, idx)} />}
             {showSupply && <Supply battle={battle} height={height} phase={phase} />}
             {import.meta.env.DEV && <DevViews height={height} />}
-            <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 2.5 : 8} />
+            <CameraRig phase={phase} height={height} compass={compassRose} minDistance={battle.terrain.dem ? 4 : 8} />
           </>
         )}
         {battle.terrain.dem && <ShadowFollow light={sun} />}
@@ -247,21 +247,28 @@ function SidePanel({ battle, phase }: { battle: Battle; phase: Phase }) {
   const { t, l } = useT()
   const panel = useViewer((s) => s.panel)
   const setPanel = useViewer((s) => s.setPanel)
+  const open = useViewer((s) => s.panelOpen)
+  const setOpen = useViewer((s) => s.setPanelOpen)
   const mode = useViewer((s) => s.mode)
   const units = useMemo(() => new Map([...battle.units, ...battle.storyOnlyUnits].map((u) => [u.id, u])), [battle])
   const factions = useMemo(() => new Map(battle.factions.map((f) => [f.id, f])), [battle])
   const tabs: ('phase' | 'background' | 'people' | 'compare')[] = ['phase', 'background', 'people', ...(battle.story ? (['compare'] as const) : [])]
 
   return (
-    <aside className="side">
+    <aside className={`side${open ? '' : ' folded'}`}>
       <nav className="tabs">
         {tabs.map((k) => (
-          <button key={k} className={panel === k ? 'on' : ''} onClick={() => setPanel(k)}>
+          <button key={k} className={open && panel === k ? 'on' : ''} onClick={() => setPanel(k)}>
             {t(k)}
           </button>
         ))}
+        <button className="fold" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="side-body" aria-label={t(open ? 'fold' : 'unfold')} title={t(open ? 'fold' : 'unfold')}>
+          <svg viewBox="0 0 12 8" aria-hidden>
+            <path d={open ? 'M1 6.5 6 1.5l5 5' : 'M1 1.5l5 5 5-5'} />
+          </svg>
+        </button>
       </nav>
-      <div className="side-body">
+      <div className="side-body" id="side-body" hidden={!open}>
         {panel === 'phase' && (
           <article>
             <div className="phase-head">

@@ -17,7 +17,7 @@ import { useViewer } from '../state/store'
  *    strength, commander, and the unit's state).
  * Garrisons are shown on their city's banner, not as separate counters.
  */
-export function Counters({ battle, height, phase }: { battle: Battle; height: HeightFn; phase: Phase }) {
+export function Counters({ battle, height, phase, earlier }: { battle: Battle; height: HeightFn; phase: Phase; earlier: Phase[] }) {
   const { l, lang } = useT()
   const hiUnit = useViewer((s) => s.hiUnit)
   const setHiUnit = useViewer((s) => s.setHiUnit)
@@ -40,26 +40,30 @@ export function Counters({ battle, height, phase }: { battle: Battle; height: He
   const wl = battle.terrain.waterLevel
   const y = (x: number, z: number) => Math.max(height(x, z), wl)
 
-  const holds = battle.structures.filter((s) => s.kind === 'city' || s.kind === 'fort')
+  const holds = battle.structures.filter((s) => s.kind === 'city' || s.kind === 'fort' || s.kind === 'camp')
   const inside = (s: (typeof holds)[number], p: [number, number]) =>
     Math.abs(p[0] - s.pos[0]) <= s.size[0] / 2 && Math.abs(p[1] - s.pos[1]) <= s.size[1] / 2
   const garrisoned = new Set<string>()
 
   const banners = holds.map((s) => {
-    const here = phase.units.filter((u) => inside(s, u.pos))
-    const garrison = here.find((u) => units.get(u.unit)?.faction === s.faction && u.formation === 'garrison')
-    for (const u of here) if (u.formation === 'garrison') garrisoned.add(u.unit)
-    const fell = garrison && (garrison.state === 'destroyed' || garrison.state === 'surrendered')
-    const captor = fell ? here.find((u) => units.get(u.unit)?.faction !== s.faction) : undefined
-    const holder = captor ? units.get(captor.unit)!.faction : s.faction ?? battle.factions[0].id
+    const garrisonIn = (p: Phase) => p.units.find((u) => u.formation === 'garrison' && units.get(u.unit)?.faction === s.faction && inside(s, u.pos))
+    for (const u of phase.units) if (u.formation === 'garrison' && inside(s, u.pos)) garrisoned.add(u.unit)
+    const lost = (u?: Phase['units'][number]) => u?.state === 'destroyed' || u?.state === 'surrendered'
+    // a city once taken stays taken, unless its own side has a garrison in it again
+    const now = garrisonIn(phase)
+    const when = now ? (lost(now) ? phase : undefined) : [...earlier].reverse().find((p) => garrisonIn(p))
+    const garrison = now ?? (when && garrisonIn(when))
+    const fell = !!when && lost(garrison)
+    const captor = fell ? when.units.find((u) => inside(s, u.pos) && units.get(u.unit)?.faction !== s.faction) : undefined
+    const holder = captor ? units.get(captor.unit)!.faction : fell ? (battle.factions.find((f) => f.id !== s.faction)?.id ?? battle.factions[0].id) : s.faction ?? battle.factions[0].id
     const gu = garrison && units.get(garrison.unit)
     return {
       s,
       color: faction.get(holder)?.color ?? '#777',
       crest: crestChar(faction.get(holder)?.name),
       tug: flags.get(holder)?.kind === 'tug' ? flagUrl(holder) : null,
-      strength: gu && !fell ? fmtRange(gu.strength.min, gu.strength.max, lang) : null,
-      fell: !!fell,
+      strength: gu && now && !fell ? fmtRange(gu.strength.min, gu.strength.max, lang) : null,
+      fell,
       state: garrison?.state,
     }
   })
@@ -73,7 +77,7 @@ export function Counters({ battle, height, phase }: { battle: Battle; height: He
           const gx = s.pos[0] + g.at[0]
           const gz = s.pos[1] + g.at[1]
           return (
-            <Html key={`${s.id}-g${gi}`} position={[gx, y(gx, gz) + 1.4, gz]} center zIndexRange={[14, 0]}>
+            <Html key={`${s.id}-g${gi}`} position={[gx, y(gx, gz) + 1.4, gz]} center zIndexRange={[11, 11]}>
               <span className="gate-pin" tabIndex={0}>
                 {g.name && <span className="gate-tip">{l(g.name)}</span>}
               </span>
@@ -82,8 +86,8 @@ export function Counters({ battle, height, phase }: { battle: Battle; height: He
         }),
       )}
       {banners.map((b) => (
-        <Html key={b.s.id} position={[b.s.pos[0], y(b.s.pos[0], b.s.pos[1]) + (b.s.kind === 'city' ? 2.6 : 1.4), b.s.pos[1]]} center zIndexRange={[16, 0]}>
-          <div data-prio={b.s.kind === 'city' ? 0 : 1} className={`declutter castle-tag ${b.s.kind} ${lang}`} style={{ '--fc': b.color } as React.CSSProperties}>
+        <Html key={b.s.id} position={[b.s.pos[0], y(b.s.pos[0], b.s.pos[1]) + (b.s.kind === 'city' ? 2.6 : 1.4), b.s.pos[1]]} center zIndexRange={[16, 16]}>
+          <div data-prio={b.s.kind === 'city' ? 0 : 1} className={`declutter castle-tag ${b.s.kind === 'camp' ? 'fort' : b.s.kind} ${lang}`} style={{ '--fc': b.color } as React.CSSProperties}>
             <span className="crest">
               <span>{b.tug ? <img src={b.tug} alt="" /> : b.crest}</span>
             </span>
@@ -108,7 +112,7 @@ export function Counters({ battle, height, phase }: { battle: Battle; height: He
         // a besieging army sits on its ring, not on the town it surrounds (whose banner it would cover)
         const [cx, cz] = snap.formation === 'siege-ring' ? [snap.pos[0], snap.pos[1] + SIEGE_OFFSET] : snap.pos
         return (
-          <Html key={snap.unit} position={[cx, y(cx, cz) + 1.6, cz]} center zIndexRange={[18, 0]}>
+          <Html key={snap.unit} position={[cx, y(cx, cz) + 1.6, cz]} center zIndexRange={[18, 18]}>
             <button
               data-prio={2}
               className={`declutter counter${out ? ' out' : ''}${hiUnit === snap.unit ? ' hi' : ''} ${snap.state}`}
@@ -144,7 +148,7 @@ export function Counters({ battle, height, phase }: { battle: Battle; height: He
  * shorter move). The shift is a CSS `translate`; `--lift` lets a leader line reach back down.
  */
 function useDeclutter() {
-  const tick = useMemo(() => ({ t: 0 }), [])
+  const tick = useMemo(() => ({ t: 0, order: [] as HTMLElement[] }), [])
   useFrame((_, dt) => {
     tick.t += dt
     if (tick.t < 0.12) return
@@ -152,11 +156,19 @@ function useDeclutter() {
     const els = [...document.querySelectorAll<HTMLElement>('.declutter')]
     const items = els.map((el) => {
       const r = el.getBoundingClientRect()
-      const dy = Number(el.dataset.dy ?? 0)
+      // where the marker is drawn now, part-way through easing to its place: taking the place it is
+      // heading for instead made two overlapping cards chase each other for ever
+      const dy = parseFloat(getComputedStyle(el).translate.split(' ')[1] ?? '0') || 0
       return { el, prio: Number(el.dataset.prio ?? 9), x0: r.left, x1: r.right, y0: r.top - dy, y1: r.bottom - dy }
     })
     // nearer markers (lower on screen) keep their place; farther ones give way upwards
-    items.sort((a, b) => a.prio - b.prio || b.y1 - a.y1)
+    // (the last order stands until one is clearly nearer, or two level cards would swap back and forth)
+    const rank = new Map(tick.order.map((el, i) => [el, i]))
+    items.sort((a, b) => a.prio - b.prio || (rank.get(a.el) ?? 99) - (rank.get(b.el) ?? 99))
+    for (let pass = 0; pass < items.length; pass++)
+      for (let i = 1; i < items.length; i++)
+        if (items[i].prio === items[i - 1].prio && items[i].y1 > items[i - 1].y1 + 24) [items[i - 1], items[i]] = [items[i], items[i - 1]]
+    tick.order = items.map((it) => it.el)
     const placed: { x0: number; x1: number; y0: number; y1: number }[] = []
     const GAP = 3
     const hits = (y0: number, y1: number, it: (typeof items)[number]) =>
@@ -175,9 +187,10 @@ function useDeclutter() {
       }
       const up = settle(-1)
       const down = it.prio === 0 ? up : settle(1) // a city never drops below its own town
-      const dy = Math.abs(down) < Math.abs(up) ? down : up
+      const was = Number(it.el.dataset.dy ?? 0)
+      const dy = Math.abs(down) + (was > 0 ? -16 : was < 0 ? 16 : 0) < Math.abs(up) ? down : up
       placed.push({ x0: it.x0, x1: it.x1, y0: it.y0 + dy, y1: it.y1 + dy })
-      if (Number(it.el.dataset.dy ?? 0) !== dy) {
+      if (Math.abs(was - dy) > 1.5 || (dy === 0 && was !== 0)) {
         it.el.dataset.dy = String(dy)
         it.el.style.translate = `0 ${dy}px`
         it.el.style.setProperty('--lift', `${Math.max(0, -dy)}px`)
@@ -283,7 +296,7 @@ function RiverNames({ battle, y }: { battle: Battle; y: (x: number, z: number) =
   return (
     <>
       {names.map((n, i) => (
-        <Html key={i} position={[n.at[0], y(n.at[0], n.at[1]) + 0.3, n.at[1]]} center zIndexRange={[12, 0]}>
+        <Html key={i} position={[n.at[0], y(n.at[0], n.at[1]) + 0.3, n.at[1]]} center zIndexRange={[10, 10]}>
           <span className={`river-name${n.main ? ' main' : ''}`}>{n.text}</span>
         </Html>
       ))}

@@ -57,7 +57,7 @@ export function ShadowFollow({ light }: { light: RefObject<THREE.DirectionalLigh
     const l = light.current
     if (!l || !controls) return
     const t = controls.target
-    const half = THREE.MathUtils.clamp(camera.position.distanceTo(t) * 0.75, 12, 150)
+    const half = THREE.MathUtils.clamp(camera.position.distanceTo(t) * 0.75, 0.9, 150)
     // snap to shadow texels so edges do not shimmer while panning
     const texel = (half * 2) / l.shadow.mapSize.x
     const tx = Math.round(t.x / texel) * texel
@@ -70,6 +70,8 @@ export function ShadowFollow({ light }: { light: RefObject<THREE.DirectionalLigh
       sc.left = sc.bottom = -half
       sc.right = sc.top = half
       sc.updateProjectionMatrix()
+      l.shadow.bias = -Math.min(0.0004, (texel * 0.9) / (sc.far - sc.near))
+      l.shadow.normalBias = Math.min(0.04, texel * 1.1) // in map units: a fixed one would swallow a house's shadow
     }
   })
   return null

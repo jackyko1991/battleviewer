@@ -124,7 +124,7 @@ def concept(cat, a, folder, seed, turnaround=False, local=False):
             'three-quarter view from slightly above, ', '')
         size = (2048, 512)
     else:
-        prompt = f"{a['prompt']}. {cat['style']}"
+        prompt = f"{a['prompt']}. {a.get('style', cat['style'])}"
         size = (1024, 1024)
     kind = 'turnaround' if turnaround else 'concept'
     if local:

@@ -1,22 +1,25 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { fillRoadField } from './roadField'
-import { catmullRom, distToPolyline, fbm, type HeightFn } from '../engine/terrain'
-import { roadPath } from '../engine/roads'
-import { HouseSet, pickKind, type HouseItem, type HouseKind } from './Houses'
+import { catmullRom, distToPolyline, type HeightFn } from '../engine/terrain'
+import { RoadNet, supplyRoads } from '../engine/roads'
+import { campGates } from './Camps'
+import { HouseField, pickKind, type HouseItem, type HouseKind } from './Houses'
 import { hash } from '../engine/formation'
 import type { Battle, Vec2 } from '../schema/battle'
-import { ModelOr, type Instance } from './InstancedModel'
 import { coverAt, useLandCover, type LandCover } from './landcover'
+import { BERTHS, CIVIL_LENGTH, civilBoats, docks } from './boats'
+import { buildingMaterial } from './buildings'
+import { moatBridge } from './kit'
 import { groundPaint } from './tactical'
+import { Meadow } from './Meadow'
+import { Woods, type Grove } from './Woods'
 import { detailScale } from './World'
-import { BARBICAN_DEPTH, cityPlan, dirToWorld, toWorld } from '../engine/city'
-import { CITY_WALL_H } from './World'
+import { bridgeSpan, BARBICAN_DEPTH, cityPlan, dirToWorld, toWorld, inRing } from '../engine/city'
 
 /**
  * The lived-in countryside of an illustrated campaign map (true-scale battles with traced land cover):
- *  - groves: clumps of small trees round farms, along field edges and in village groves,
- *  - grass tufts on the green fields (they read as texture from above, as grass up close),
+ *  - woods and village groves, at true scale (Woods.tsx),
  *  - castle towns (城下町): lanes radiating from every gate, houses thinning out along them,
  *    side lanes, and farm hamlets with their own groves across the plain; lanes are painted
  *    into the ground (groundPaint), so they follow the relief.
@@ -32,20 +35,21 @@ type P = [number, number]
 function CountrysideInner({ battle, height, land }: { battle: Battle; height: HeightFn; land: LandCover }) {
   const wl = battle.terrain.waterLevel
   const e = detailScale(battle)
-  const wallH = CITY_WALL_H * e
   const half = battle.meta.mapSize[0] / 2
 
   // ground that can take a house or a tree: dry, not too steep, not in a town, fort, moat or the water
   const site = useMemo(() => {
-    const towns = battle.structures.filter((s) => s.kind === 'city' || s.kind === 'fort')
+    const towns = battle.structures.filter((s) => s.kind === 'city' || s.kind === 'fort' || s.kind === 'camp')
     const moats = battle.terrain.tributaries.map((t) => ({ path: t.path, r: t.width / 2 + 0.6 }))
     return (x: number, z: number, margin = 0) => {
       if (Math.abs(x) > half - 2 || Math.abs(z) > half - 2) return false
       const h = height(x, z)
-      if (h < wl + 0.12) return false
+      if (h < wl + 0.045) return false
       if (coverAt(land, x, z)[2] > 0.2) return false
       const slope = Math.abs(height(x + 0.4, z) - h) + Math.abs(height(x, z + 0.4) - h)
-      if (slope > 0.35) return false
+      if (slope > 0.2) return false
+      // dry all round, not just at its middle: nothing leans out over the water
+      for (const [dx, dz] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (height(x + dx, z + dz) < wl + 0.02) return false
       for (const s of towns) if (Math.abs(x - s.pos[0]) < s.size[0] / 2 + 1 + margin && Math.abs(z - s.pos[1]) < s.size[1] / 2 + 1 + margin) return false
       for (const m of moats) if (distToPolyline(x, z, m.path) < m.r) return false
       return true
@@ -55,13 +59,23 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
   // ---- castle towns: lanes from the gates, houses along them, hamlets on the plain ----
   const town = useMemo(() => {
     const lanes: P[][] = []
+    const trunks: P[][] = []
+    const ends: P[] = [] // where a trunk road stops short of the map's edge: a village stands there
     const houses: { x: number; z: number; rot: number; s: number ; kind: HouseKind }[] = []
     const taken = new Set<string>()
     // the ground just outside a gate stays open: the road and the barbican need it
     const gatePts = battle.structures.flatMap((st) => (st.gates ?? []).map((g) => [st.pos[0] + g.at[0], st.pos[1] + g.at[1]] as P))
+    // and so does the way from each bridge's landing to the nearest gate
+    const landings = battle.terrain.dem
+      ? battle.structures.filter((st) => st.kind === 'bridge').flatMap((st) =>
+          bridgeSpan(st, height, wl).ends.map((p): P[] => [p, gatePts.reduce((m, g) => (Math.hypot(g[0] - p[0], g[1] - p[1]) < Math.hypot(m[0] - p[0], m[1] - p[1]) ? g : m), gatePts[0] ?? p)]),
+        )
+      : []
+    lanes.push(...landings)
     const claim = (x: number, z: number) => {
-      if (gatePts.some(([gx, gz]) => (gx - x) ** 2 + (gz - z) ** 2 < 2.2 * 2.2)) return false
-      const k = `${Math.round(x / 0.42)},${Math.round(z / 0.42)}`
+      if (landings.some((l) => distToPolyline(x, z, l) < 0.2)) return false
+      if (gatePts.some(([gx, gz]) => (gx - x) ** 2 + (gz - z) ** 2 < 0.4 * 0.4)) return false
+      const k = `${Math.round(x / 0.15)},${Math.round(z / 0.15)}`
       if (taken.has(k)) return false
       taken.add(k)
       return true
@@ -74,29 +88,72 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         const len = Math.hypot(bx - ax, bz - az)
         const tx = (bx - ax) / len
         const tz = (bz - az) / len
-        for (let t = 0; t < len; t += 0.5) {
-          d += 0.5
+        for (let t = 0; t < len; t += 0.16) {
+          d += 0.16
           for (const side of [-1, 1]) {
             const k = seed + i * 13.1 + t * 7.7 + side * 3.3
             if (hash(k) + 0.5 > density * Math.exp(-d / fall)) continue
-            const off = side * (0.42 + (hash(k * 1.9) + 0.5) * 0.3)
+            const off = side * (0.13 + Math.floor((hash(k * 1.9) + 0.5) * 2.4) * 0.17)
             const x = ax + tx * t - tz * off
             const z = az + tz * t + tx * off
             if (!site(x, z) || !claim(x, z)) continue
-            houses.push({ x, z, rot: Math.atan2(tx, tz) + (hash(k * 2.3) > 0.3 ? 0 : Math.PI / 2), s: 0.85 + (hash(k * 3.1) + 0.5) * 0.35, kind: pickKind(k * 4.7, [[0, 5], [1, 2], [3, 2], [2, 1]]) })
+            houses.push({ x, z, rot: Math.atan2(tx, tz) + (hash(k * 2.3) > 0.3 ? 0 : Math.PI / 2), s: 1.25 + (hash(k * 3.1) + 0.5) * 0.35, kind: pickKind(k * 4.7, [[0, 5], [1, 2], [3, 2], [2, 1]]) })
           }
         }
       }
     }
-    // farm tracks and the far ends of roads stay on easy ground: not up a hillside or onto the hills
-    // (heights are drawn with the relief exaggeration, so a steep-looking 0.3 is a gentle real grade)
-    const MAX_GRADE = 0.3
-    const MAX_CLIMB = 0.6
-    const easy = (h0: number, ax: number, az: number, bx: number, bz: number) => {
-      const hb = height(bx, bz)
-      return Math.abs(hb - height(ax, az)) <= MAX_GRADE * Math.hypot(bx - ax, bz - az) && hb - h0 <= MAX_CLIMB
+    // the supply roads are there first; every road after them is laid into the same network
+    const plans = battle.structures.flatMap((s) => (s.kind === 'city' ? [{ s, plan: cityPlan(s, e) }] : []))
+    const rings = plans.map(({ s, plan }) => plan.poly.map(([x, z]) => toWorld(s, x, z) as P))
+    const net = new RoadNet(half, wl, height, (x, z) => rings.some((r) => inRing(x, z, r) || distToPolyline(x, z, [...r, r[0]]) < 0.5))
+    const supplyLines: P[][] = supplyRoads(battle, height).map((r) => net.add(r) as P[])
+    // and the carts' way from the quay to the gate
+    for (const r of battle.supplyRoutes)
+      for (const b of r.branches) {
+        if (b.kind !== 'street') continue
+        const out = (catmullRom(b.path, 8) as P[]).filter(([x, z]) => height(x, z) > wl + 0.02 && !rings.some((q) => inRing(x, z, q)))
+        if (out.length > 1 && out.every((q, i) => !i || Math.hypot(q[0] - out[i - 1][0], q[1] - out[i - 1][1]) < 1)) lanes.push(out)
+      }
+    // a road round each walled town, on the outer bank of its moat if it has one, that all its gates open onto
+    for (const r of rings) {
+      const [cx, cz] = r.reduce((a, q) => [a[0] + q[0] / r.length, a[1] + q[1] / r.length], [0, 0])
+      const moat = battle.terrain.tributaries.find((t) => {
+        const p = t.path as P[]
+        const len = p.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0)
+        return Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < len / 2 && inRing(cx, cz, p)
+      })
+      const mid0: P = [(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2] // (a ring of road closes halfway along a side, not at a corner)
+      const line = moat ? (catmullRom(moat.path as P[], 8) as P[]) : [mid0, ...r.slice(1), r[0], mid0]
+      const off = moat ? moat.width / 2 + 0.75 : 1
+      const out: P[] = []
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (len < 1e-6) continue
+        let [nx, nz] = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len]
+        if (nx * (a[0] - cx) + nz * (a[1] - cz) < 0) [nx, nz] = [-nx, -nz]
+        for (let t = 0; t < len; t += 0.5) {
+          const q: P = [a[0] + ((b[0] - a[0]) * t) / len + nx * off, a[1] + ((b[1] - a[1]) * t) / len + nz * off]
+          if (distToPolyline(q[0], q[1], line) > off - 0.05) out.push(q) // (inside a corner the offsets cross over)
+        }
+      }
+      let run: P[] = []
+      const flush = () => {
+        // not quite a drawn line: people cut the corners
+        for (let k = 0; k < 4; k++) run = run.map((q, i) => (i && i < run.length - 1 ? [(run[i - 1][0] + 2 * q[0] + run[i + 1][0]) / 4, (run[i - 1][1] + 2 * q[1] + run[i + 1][1]) / 4] : q))
+        if (run.length > 6) lanes.push(net.add(run) as P[])
+        run = []
+      }
+      if (!moat && out.length) out.push(out[0])
+      for (const q of out) {
+        if (height(q[0], q[1]) < wl + 0.03) flush()
+        else {
+          if (run.length && Math.hypot(q[0] - run[run.length - 1][0], q[1] - run[run.length - 1][1]) > 4) flush()
+          run.push(q)
+        }
+      }
+      flush()
     }
-    const gateRoads: P[][] = []
     const moatBridges: MoatBridge[] = []
     battle.structures.forEach((s, si) => {
       if (s.kind !== 'city' || !s.gates) return
@@ -110,7 +167,7 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         // towards the country it faces (a river gate opens on the quay instead: see the waterfront)
         const r0 = (g.barbican ? BARBICAN_DEPTH : 0.6) * plan.gateScale
         // a moat or a stream before the gate: a bridge over it, and the road starts on the far bank
-        let start: P = [gx + ux * (r0 + 0.7), gz + uz * (r0 + 0.7)]
+        let start: P = [gx + ux * (r0 + 0.4), gz + uz * (r0 + 0.4)]
         let wet = -1
         for (let r = r0; r <= 7; r += 0.1) {
           const x = gx + ux * r
@@ -119,15 +176,13 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
           if (isWet && wet < 0) wet = r
           if (!isWet && wet >= 0) {
             if (r - wet < 4.5) {
-              // the deck from the barbican's outer gate (or the bank) to the far bank
-              // a drawbridge (吊橋) from the outer gate's threshold to the far bank, chained up to the wall
-              const b0 = r0
-              const b1 = r + 0.15
-              const y0 = height(gx + ux * b0, gz + uz * b0)
-              const y1 = Math.max(height(gx + ux * b1, gz + uz * b1), wl + 0.04)
-              moatBridges.push({ x: gx + ux * b0, z: gz + uz * b0, y0, y1, len: b1 - b0, rot: Math.atan2(ux, uz), anchor: y0 + wallH * 0.85 })
-              lanes.push([[gx, gz], [gx + ux * (r + 0.4), gz + uz * (r + 0.4)]])
-              start = [gx + ux * (r + 0.4), gz + uz * (r + 0.4)]
+              // from the foot of the city bank to the far bank, meeting each a little above the water
+              const b0 = Math.max(r0, wet - 0.2)
+              const b1 = r + 0.12
+              const y0 = Math.max(height(gx + ux * b0, gz + uz * b0), wl + 0.025)
+              const y1 = Math.max(height(gx + ux * b1, gz + uz * b1), wl + 0.02)
+              moatBridges.push({ x: gx + ux * b0, z: gz + uz * b0, y0, y1, len: b1 - b0, rot: Math.atan2(ux, uz) })
+                      start = [gx + ux * (r + 0.4), gz + uz * (r + 0.4)]
             }
             break
           }
@@ -135,44 +190,88 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         // dry ground: the same test as the moat scan above (the flood plain is only just above the water)
         const dry = (x: number, z: number) => height(x, z) >= wl + 0.03
         if (!dry(...start)) continue
-        // the road heads out straight if it can; where water or the map edge blocks that, it bends
-        // (up to 50 degrees either way) towards the longest run of dry ground
-        let dest: P | null = null
-        let best = 0
-        const reach = 18 + (hash(seed) + 0.5) * 14
-        for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 0.87, -0.87]) {
-          const c = Math.cos(turn)
-          const sn = Math.sin(turn)
-          const vx = ux * c - uz * sn
-          const vz = ux * sn + uz * c
-          let far: P | null = null
-          let got = 0
-          const h0 = height(...start)
-          for (let r = 1; r <= reach; r += 1) {
-            const x = start[0] + vx * r
-            const z = start[1] + vz * r
-            if (Math.abs(x) > half - 1 || Math.abs(z) > half - 1 || !dry(x, z) || coverAt(land, x, z)[2] > 0.3) break
-            if (!easy(h0, start[0] + vx * (r - 1), start[1] + vz * (r - 1), x, z)) break
-            far = [x, z]
-            got = r
-          }
-          if (got > best * 1.25) {
-            best = got
-            dest = far
-          }
-          if (best >= reach * 0.8) break
+        // straight on from the gate (or its bridge) to open ground, then a trunk road to the edge of the map:
+        // to the nearest point of the compass the gate faces that can be reached without crossing the river
+        const apron: P[] = [[gx, gz], start]
+        for (let r = 0.5; r <= 1; r += 0.5) {
+          const q: P = [start[0] + ux * r, start[1] + uz * r]
+          const met = net.nearest(apron[apron.length - 1], 0.6) as P | null // out as far as the road round the town
+          if (met) apron.push(met)
+          if (met || !dry(...q)) break
+          apron.push(q)
         }
-        if (!dest || best < 3) continue
-        const main: P[] = [[gx, gz], ...(roadPath(battle, height, [start, dest]) as P[])]
-        lanes.push(main)
-        gateRoads.push(main)
-        houseAlong(main, 1.6, 7, seed)
+        lanes.push(net.add(apron) as P[])
+        const from = apron[apron.length - 1]
+        const h0 = height(...from)
+        let through = false
+        for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1, -1, 1.3, -1.3]) {
+          const [c, sn] = [Math.cos(turn), Math.sin(turn)]
+          const [vx, vz] = [ux * c - uz * sn, ux * sn + uz * c]
+          const r = Math.min((half - 0.6 - Math.sign(vx) * from[0]) / Math.max(1e-6, Math.abs(vx)), (half - 0.6 - Math.sign(vz) * from[1]) / Math.max(1e-6, Math.abs(vz)))
+          const dest: P = [from[0] + vx * r, from[1] + vz * r]
+          if (!dry(...dest) || height(...dest) - h0 > 2 || coverAt(land, ...dest)[2] > 0.3) continue
+          const way = net.route(from, dest, 2)
+          if (!way || way.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - way[i - 1][0], q[1] - way[i - 1][1]) : 0), 0) > r * 1.6) continue
+          const laid = net.lay(way) as P[][]
+          trunks.push(...laid)
+          through = true
+          break
+        }
+        if (!through) {
+          // shut in by the river: the road runs on through the farmland to the farthest dry ground that way
+          let far: P | null = null
+          let best = 6
+          for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1, -1]) {
+            const [c, sn] = [Math.cos(turn), Math.sin(turn)]
+            for (let r = 1; r < 60; r++) {
+              const q: P = [from[0] + (ux * c - uz * sn) * r, from[1] + (ux * sn + uz * c) * r]
+              if (Math.abs(q[0]) > half - 1 || Math.abs(q[1]) > half - 1 || !dry(...q) || height(...q) - h0 > 1) break
+              if (r > best * 1.15) [best, far] = [r, [q[0] - (ux * c - uz * sn), q[1] - (ux * sn + uz * c)]]
+            }
+          }
+          const way = far && net.route(from, far)
+          if (way) {
+            trunks.push(...(net.lay(way) as P[][]))
+            ends.push(way[way.length - 1])
+          }
+        }
+        houseAlong([...apron, ...(trunks[trunks.length - 1] && Math.hypot(trunks[trunks.length - 1][0][0] - from[0], trunks[trunks.length - 1][0][1] - from[1]) < 1.5 ? trunks[trunks.length - 1] : [])], 1.6, 7, seed)
       }
     })
+    lanes.push(...trunks)
     // waterfront: where a wall faces the river, a strip of riverside houses (市肆), a stone quay
     // along the shore, jetties with boats moored at them, and a landing lane from each river gate
     const quays: P[][] = []
-    const jetties: { x: number; z: number; rot: number }[] = []
+    const small: [number, number, number, number, Dock['kind']][] = []
+    const jetties: Dock[] = []
+    /** Set a dock on the shoreline nearest (x, z), square to it, unless one stands too near or the bank is not straight enough. */
+    const dock = (x: number, z: number, nx: number, nz: number, kind: Dock['kind']) => {
+      const edge = (px: number, pz: number) => {
+        // the waterline along the normal, by halving
+        let [lo, hi] = [-0.7, 0.7]
+        if (height(px + nx * lo, pz + nz * lo) < wl || height(px + nx * hi, pz + nz * hi) > wl) return null
+        for (let i = 0; i < 12; i++) {
+          const m = (lo + hi) / 2
+          if (height(px + nx * m, pz + nz * m) > wl) lo = m
+          else hi = m
+        }
+        return [px + nx * lo, pz + nz * lo] as P
+      }
+      const w = kind === 0 ? 0.24 : 0.09
+      const [a, m, b] = [edge(x + nz * w, z - nx * w), edge(x, z), edge(x - nz * w, z + nx * w)]
+      if (!a || !b || !m) return
+      const [ex, ez] = [b[0] - a[0], b[1] - a[1]]
+      const len = Math.hypot(ex, ez)
+      let [ox, oz] = [ez / len, -ex / len]
+      if (ox * nx + oz * nz < 0) [ox, oz] = [-ox, -oz]
+      // the middle of the chord, so both ends of a quay meet the bank alike
+      const [px, pz] = [(a[0] + b[0] + m[0]) / 3, (a[1] + b[1] + m[1]) / 3]
+      if (jetties.some((j) => Math.hypot(j.x - px, j.z - pz) < (kind === 0 && j.kind === 0 ? 1.4 : kind === 0 || j.kind === 0 ? 0.55 : 0.32))) return
+      if (landings.some((l) => Math.hypot(l[0][0] - px, l[0][1] - pz) < (kind === 0 ? 0.55 : 0.3))) return
+      const far = kind === 0 ? 0.5 : 0.24
+      if (height(px + ox * far, pz + oz * far) > wl - 0.02) return
+      jetties.push({ x: px, z: pz, rot: Math.atan2(ox, oz), kind })
+    }
     // the river only: moats and side streams get no quays or jetties
     const streams = battle.terrain.tributaries.map((t) => ({ path: catmullRom(t.path as P[], 8) as P[], half: t.width / 2 + 0.6 }))
     const water = (x: number, z: number) => height(x, z) < wl + 0.02 && !streams.some((st) => distToPolyline(x, z, st.path) < st.half)
@@ -210,17 +309,20 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
           const sz = wz + nz * (dw - 0.15)
           run.push([sx, sz])
           // one or two rows of riverside houses between the wall and the quay
-          for (const r of [1.0, 1.65]) {
-            const k = si * 7.7 + ei * 3.1 + t * 5.3 + r
-            if (r > dw - 0.45 || hash(k) + 0.5 > 0.8) continue
-            const x = wx + nx * r
-            const z = wz + nz * r
-            if (claim(x, z)) houses.push({ x, z, rot: Math.atan2(tx, tz), s: 0.75 + (hash(k * 2.1) + 0.5) * 0.3, kind: pickKind(k * 4.7, [[2, 4], [1, 3], [0, 3]]) })
+          for (let r = 0.35; r < dw - 0.25; r += 0.17) for (const dt of [0, 0.135, 0.27]) {
+            const k = si * 7.7 + ei * 3.1 + (t + dt) * 5.3 + r * 11
+            if (hash(k) + 0.5 > 0.72) continue
+            // roughly in rows, but no straighter than a waterfront ever is
+            const [jr, jt] = [r + hash(k * 3.9) * 0.09, dt + hash(k * 5.7) * 0.07]
+            const x = wx + nx * jr + tx * jt
+            const z = wz + nz * jr + tz * jt
+            const turn = Math.floor((hash(k * 7.3) + 0.5) * 2.6) * (Math.PI / 2)
+            if (claim(x, z)) houses.push({ x, z, rot: Math.atan2(tx, tz) + turn + hash(k * 9.1) * 0.35, s: 0.95 + (hash(k * 2.1) + 0.5) * 0.65, kind: pickKind(k * 4.7, [[2, 1.6], [1, 2.4], [0, 4], [3, 2.6]]) })
           }
           jet -= 0.4
           if (jet <= 0) {
-            jet = 2.2 + (hash(si + ei + t) + 0.5) * 0.8
-            jetties.push({ x: sx, z: sz, rot: Math.atan2(nx, nz) })
+            jet = 0.7 + (hash(si + ei + t) + 0.5) * 1.3
+            small.push([sx, sz, nx, nz, hash(si * 3 + ei + t * 2.7) > 0 ? 1 : 2])
           }
         }
         if (run.length > 1) quays.push(run)
@@ -233,42 +335,49 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
         for (let r = 0.4; r <= 6; r += 0.2)
           if (water(gx + (g.at[0] / n) * r, gz + (g.at[1] / n) * r)) {
             lanes.push([[gx, gz], [gx + (g.at[0] / n) * r, gz + (g.at[1] / n) * r]])
-            jetties.push({ x: gx + (g.at[0] / n) * r, z: gz + (g.at[1] / n) * r, rot: Math.atan2(g.at[0] / n, g.at[1] / n) })
+            // the wharf at the gate, or a little along the bank if the bridge has that place
+            const [dx, dz] = [g.at[0] / n, g.at[1] / n]
+            for (const o of [0, 0.6, -0.6, 1.1, -1.1, 1.7, -1.7]) dock(gx + dx * r + dz * o, gz + dz * r - dx * o, dx, dz, 0)
             break
           }
       }
     })
 
+    // (after the wharves, which come first)
+    for (const [x, z, nx, nz, kind] of small) dock(x, z, nx, nz, kind)
+    // nobody lives on a wharf or its steps
+    for (let i = houses.length - 1; i >= 0; i--) if (jetties.some((j) => Math.hypot(houses[i].x - j.x, houses[i].z - j.z) < (j.kind === 0 ? 0.3 : 0.16))) houses.splice(i, 1)
+
     // farm hamlets on the open plain: a few houses round a yard
     const hamlets: P[] = []
     for (let i = 0; i < 4000 && hamlets.length < 140; i++) {
-      const x = hash(i * 3.17 + 0.3) * 2 * (half - 6)
-      const z = hash(i * 5.71 + 1.1) * 2 * (half - 6)
+      const x = ends[i]?.[0] ?? hash(i * 3.17 + 0.3) * 2 * (half - 6)
+      const z = ends[i]?.[1] ?? hash(i * 5.71 + 1.1) * 2 * (half - 6)
       const c = coverAt(land, x, z)
-      if (c[0] > 0.35 || !site(x, z, 4)) continue
+      if (!ends[i] && (c[0] > 0.35 || !site(x, z, 4))) continue
       if (hamlets.some(([hx, hz]) => (hx - x) ** 2 + (hz - z) ** 2 < 36)) continue
       hamlets.push([x, z])
-      const nh = 3 + Math.floor((hash(i * 7.3) + 0.5) * 6)
+      // a village of 15-60 houses, thinning out from the middle
+      const R = 0.4 + (hash(i * 7.3) + 0.5) * 0.55
+      const nh = Math.round(R * R * 75)
       const rot = hash(i * 1.3) * Math.PI
       for (let k = 0; k < nh; k++) {
-        const a = (k / nh) * Math.PI * 2 + hash(i * 9 + k)
-        const r = 0.5 + (hash(i * 11 + k) + 0.5) * 0.9
+        const a = k * 2.39996 + hash(i * 9 + k) * 0.5
+        const r = R * Math.sqrt((k + 0.7) / nh) * (0.9 + hash(i * 11 + k) * 0.3)
         const hx = x + Math.cos(a) * r
         const hz = z + Math.sin(a) * r
-        if (site(hx, hz) && claim(hx, hz)) houses.push({ x: hx, z: hz, rot: rot + (k % 2) * (Math.PI / 2), s: 0.8 + (hash(i * 13 + k) + 0.5) * 0.3, kind: pickKind(i * 13 + k * 3.3, [[3, 6], [0, 3], [2, 1]]) })
+        if (site(hx, hz) && claim(hx, hz)) houses.push({ x: hx, z: hz, rot: rot + (k % 2) * (Math.PI / 2) + hash(i * 17 + k * 1.9) * 0.4, s: 1.0 + (hash(i * 13 + k) + 0.5) * 0.45, kind: pickKind(i * 13 + k * 3.3, [[3, 6], [0, 3], [2, 1]]) })
       }
     }
     // one connected road network (Prim's tree) that reads like farm country: villages link to each other
     // in chains, and only join the main roads at a few shared junctions. The roads offer a junction every
     // ~6 units and a link to one costs 1.6x its length, so a village next to a road usually ties to its
     // neighbour instead of sending its own spur (which drew a comb of parallel stubs along every road).
-    // the supply roads, each its own line (run together as one list, they would count as joined)
-    const supplyLines: P[][] = battle.supplyRoutes.filter((r) => r.kind === 'road' || r.kind === 'cart').map((r) => roadPath(battle, height, r.path) as P[])
-    const net: P[] = [...supplyLines.flat(), ...gateRoads.flat()]
+    const main: P[] = [...supplyLines.flat(), ...lanes.flat()]
     const JUNCTION = 6
     const ROAD_COST = 1.6
     const junctions: P[] = []
-    for (const q of net) if (!junctions.some(([jx, jz]) => (jx - q[0]) ** 2 + (jz - q[1]) ** 2 < JUNCTION * JUNCTION)) junctions.push(q)
+    for (const q of main) if (!junctions.some(([jx, jz]) => (jx - q[0]) ** 2 + (jz - q[1]) ** 2 < JUNCTION * JUNCTION)) junctions.push(q)
     const bestD = hamlets.map(() => Infinity)
     const bestP: (P | null)[] = hamlets.map(() => null)
     const done = hamlets.map(() => false)
@@ -292,14 +401,29 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
       if (i < 0) break
       done[i] = true
       const to = bestP[i]!
-      const track = roadPath(battle, height, [hamlets[i], to]) as P[]
-      lanes.push(track)
+      const track = net.route(hamlets[i], to) as P[] | null
+      // a village on the far bank is tied to its own side later (joinNetwork), not ferried across
+      if (!track) {
+        relax([hamlets[i]], 1)
+        continue
+      }
+      lanes.push(...(net.lay(track) as P[][]))
       // the new village, and its track's far end, are now places others can tie to
       relax([hamlets[i], ...track.filter((_, k) => k % 3 === 0)], 1)
     }
-    lanes.push(...joinNetwork(battle, height, wl, lanes, supplyLines))
-    lanes.push(...addLoops(battle, height, wl, lanes, supplyLines, hamlets, gateRoads.map((g) => g[g.length - 1]), gateRoads.map((g) => g[1])))
-    return { lanes, houses, hamlets, quays, jetties, moatBridges }
+    lanes.push(...joinNetwork(battle, height, wl, lanes, supplyLines, net))
+    lanes.push(...addLoops(lanes, supplyLines, hamlets, net))
+    // no house stands in the road
+    const fine = new Set<number>()
+    const cellOf = (x: number, z: number) => Math.floor((z + half) / 0.06) * 10000 + Math.floor((x + half) / 0.06)
+    for (const l of [...lanes, ...supplyLines])
+      for (let k = 1; k < l.length; k++) {
+        const n = Math.ceil(Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1]) / 0.05)
+        for (let t = 0; t <= n; t++) fine.add(cellOf(l[k - 1][0] + ((l[k][0] - l[k - 1][0]) * t) / n, l[k - 1][1] + ((l[k][1] - l[k - 1][1]) * t) / n))
+      }
+    const inRoad = (x: number, z: number) => [-0.06, 0, 0.06].some((dx) => [-0.06, 0, 0.06].some((dz) => fine.has(cellOf(x + dx, z + dz))))
+    for (let i = houses.length - 1; i >= 0; i--) if (inRoad(houses[i].x, houses[i].z)) houses.splice(i, 1)
+    return { lanes, trunks, houses, hamlets, quays, jetties, moatBridges }
   }, [battle, site, height, land, wl, half])
 
   // paint the lanes into the ground (pale beaten earth with a darker edge)
@@ -312,266 +436,152 @@ function CountrysideInner({ battle, height, land }: { battle: Battle; height: He
     const draw = (pts: P[], w: number, style: string) => {
       const s = pts.length > 2 ? catmullRom(pts as Vec2[], 6) : pts
       g.ctx.beginPath()
-      s.forEach((p, i) => (i ? g.ctx.lineTo(...P(p as P)) : g.ctx.moveTo(...P(p as P))))
+      let down = false // the brush is lifted over water, or the road would show on the river bed
+      for (let i = 1; i < s.length; i++) {
+        const [ax, az] = s[i - 1]
+        const [bx, bz] = s[i]
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1))
+        for (let t = i > 1 ? 1 : 0; t <= n; t++) {
+          const x = ax + ((bx - ax) * t) / n
+          const z = az + ((bz - az) * t) / n
+          if (height(x, z) < wl + 0.012) down = false
+          else if (down) g.ctx.lineTo(...P([x, z]))
+          else {
+            g.ctx.moveTo(...P([x, z]))
+            down = true
+          }
+        }
+      }
       g.ctx.strokeStyle = style
       g.ctx.lineWidth = w
       g.ctx.stroke()
     }
-    for (const q of town.quays) draw(q, 4.5, 'rgba(70, 64, 56, 0.6)')
-    for (const q of town.quays) draw(q, 2.6, 'rgba(178, 170, 152, 0.95)') // stone quay
-    for (const l of town.lanes) draw(l, 3.2, 'rgba(120, 100, 70, 0.45)')
-    for (const l of town.lanes) draw(l, 2, 'rgba(214, 196, 150, 0.9)')
+    for (const q of town.quays) draw(q, 1.6, 'rgba(150, 134, 104, 0.55)') // the trodden waterfront
+    for (const l of town.lanes) draw(l, 2.4, 'rgba(120, 100, 70, 0.45)')
+    for (const l of town.lanes) draw(l, 1.2, 'rgba(206, 186, 140, 0.85)')
+    for (const l of town.trunks) draw(l, 3, 'rgba(120, 100, 70, 0.45)')
+    for (const l of town.trunks) draw(l, 1.8, 'rgba(214, 195, 148, 0.92)')
     const roads: P[][] = [...town.lanes]
-    for (const r of battle.supplyRoutes)
-      if (r.kind === 'road' || r.kind === 'cart') {
-        const rp = roadPath(battle, height, r.path) as P[]
-        draw(rp, 5.5, 'rgba(120, 100, 70, 0.45)')
-        draw(rp, 3.8, 'rgba(222, 204, 158, 0.95)')
-        roads.push(rp)
+    for (const rp of supplyRoads(battle, height) as P[][]) {
+      draw(rp, 3.4, 'rgba(120, 100, 70, 0.45)')
+      draw(rp, 2, 'rgba(222, 204, 158, 0.95)')
+      roads.push(rp)
+    }
+    // camps: the grass trodden to earth, most where most feet go
+    for (const s of battle.structures) {
+      if (s.kind !== 'fort' && s.kind !== 'camp') continue
+      const R = Math.min(s.size[0], s.size[1]) / 2
+      const worn = (x: number, z: number, r: number, a: number) => {
+        const [px, pz] = P([s.pos[0] + x, s.pos[1] + z])
+        const f = g.ctx.createRadialGradient(px, pz, 0, px, pz, r * k)
+        f.addColorStop(0, `rgba(164, 138, 96, ${a})`)
+        f.addColorStop(0.65, `rgba(158, 134, 92, ${a * 0.8})`)
+        f.addColorStop(1, 'rgba(150, 128, 88, 0)')
+        g.ctx.fillStyle = f
+        g.ctx.fillRect(px - r * k, pz - r * k, 2 * r * k, 2 * r * k)
       }
+      worn(0, 0, R * (s.kind === 'fort' ? 1.05 : 1.15), s.kind === 'fort' ? 0.95 : 0.5)
+      for (let i = 0; i < 26; i++) worn(hash(i * 3.7) * 1.7 * R, hash(i * 5.3 + 1) * 1.7 * R, R * (0.14 + (hash(i * 2.1) + 0.5) * 0.16), 0.55)
+      for (const a of campGates(s)) draw([[s.pos[0], s.pos[1]], [s.pos[0] + Math.sin(a) * R, s.pos[1] + Math.cos(a) * R]], 1.6, 'rgba(206, 186, 140, 0.8)')
+    }
     g.tex.needsUpdate = true
     // the farm plots are laid out from these roads (terrain shader)
     fillRoadField(roads, half)
-  }, [town, battle, half, height])
+  }, [town, battle, half, height, wl])
 
   const houseItems = useMemo(
-    (): HouseItem[] => town.houses.map((hs) => ({ x: hs.x, y: height(hs.x, hs.z), z: hs.z, rot: hs.rot, scale: hs.s * e * 1.2 * 0.95, kind: hs.kind })),
+    (): HouseItem[] => town.houses.map((hs) => ({ x: hs.x, y: height(hs.x, hs.z), z: hs.z, rot: hs.rot, scale: hs.s * e * 1.14, kind: hs.kind })),
     [town, height, e],
   )
 
-  // ---- groves: clumps of small trees ----
-  const groves = useMemo(() => {
-    const out: { x: number; z: number; s: number; pine: boolean }[] = []
-    const centres: P[] = [...town.hamlets]
-    for (let i = 0; i < 9000 && centres.length < 700; i++) {
-      const x = hash(i * 2.13 + 0.7) * 2 * (half - 4)
-      const z = hash(i * 4.37 + 2.9) * 2 * (half - 4)
-      const c = coverAt(land, x, z)
-      const clump = fbm(x * 0.09 + 5, z * 0.09 - 2)
-      if (clump < 0.12 - c[0] * 0.4 || !site(x, z, 1.5)) continue
-      centres.push([x, z])
+  // ---- woods: kept off roads, houses and walled places ----
+  const clear = useMemo(() => {
+    const cell = 0.08
+    const n = Math.ceil((2 * half) / cell)
+    const used = new Uint8Array(n * n)
+    const mark = (x: number, z: number, r: number) => {
+      const [i0, i1] = [Math.max(0, Math.floor((x - r + half) / cell)), Math.min(n - 1, Math.floor((x + r + half) / cell))]
+      const [j0, j1] = [Math.max(0, Math.floor((z - r + half) / cell)), Math.min(n - 1, Math.floor((z + r + half) / cell))]
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) used[j * n + i] = 1
     }
-    centres.forEach(([cx, cz], ci) => {
-      const n = 6 + Math.floor((hash(ci * 3.9) + 0.5) * 16)
-      const R = 0.8 + (hash(ci * 5.3) + 0.5) * 1.6
-      const elong = 0.5 + (hash(ci * 7.7) + 0.5) // hedgerow-like strips sometimes
-      const a0 = hash(ci * 1.1) * Math.PI
-      for (let k = 0; k < n; k++) {
-        const r = Math.sqrt(hash(ci * 13 + k * 1.7) + 0.5) * R
-        const a = (hash(ci * 17 + k * 2.3) + 0.5) * Math.PI * 2
-        const lx = Math.cos(a) * r * elong
-        const lz = Math.sin(a) * r / elong
-        const x = cx + lx * Math.cos(a0) - lz * Math.sin(a0)
-        const z = cz + lx * Math.sin(a0) + lz * Math.cos(a0)
-        if (!site(x, z)) continue
-        out.push({ x, z, s: (0.75 + (hash(ci * 19 + k) + 0.5) * 0.6) * e, pine: hash(ci * 23 + k * 0.7) > 0.1 })
+    const line = (p: P[], r: number) => {
+      const q = p.length > 2 ? (catmullRom(p as Vec2[], 6) as P[]) : p
+      for (let k = 1; k < q.length; k++) {
+        const m = Math.ceil(Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]) / cell)
+        for (let t = 0; t <= m; t++) mark(q[k - 1][0] + ((q[k][0] - q[k - 1][0]) * t) / m, q[k - 1][1] + ((q[k][1] - q[k - 1][1]) * t) / m, r)
       }
-    })
-    return out
-  }, [town, land, site, half, e])
-
-  const pines = useMemo(
-    () => (info: { height: number }): Instance[] =>
-      groves.filter((g) => g.pine).map((g, i) => ({
-        x: g.x,
-        y: height(g.x, g.z),
-        z: g.z,
-        rot: hash(i * 6.1) * Math.PI * 2,
-        scale: (g.s * 2.6) / info.height,
-        // the blue-green of a painted map's woods, a few lighter
-        tint: new THREE.Color(hash(i * 2.9) > 0.3 ? '#8fae9a' : '#b4c98f').offsetHSL(hash(i * 3.7) * 0.03, 0, hash(i * 5.1) * 0.08),
-      })),
-    [groves, height],
-  )
-  const crowns = groves.filter((g) => !g.pine)
-  const crown = useRef<THREE.InstancedMesh>(null!)
-  const crownGeo = useMemo(() => new THREE.IcosahedronGeometry(0.9, 0).scale(1, 0.85, 1).translate(0, 1.2, 0), [])
-  useLayoutEffect(() => {
-    if (!crown.current) return
-    const m = new THREE.Matrix4()
-    const c = new THREE.Color()
-    crowns.forEach((g, i) => {
-      m.makeRotationY(hash(i * 1.3) * 6).scale(new THREE.Vector3(g.s, g.s, g.s)).setPosition(g.x, height(g.x, g.z), g.z)
-      crown.current.setMatrixAt(i, m)
-      crown.current.setColorAt(i, c.set(hash(i * 2.2) > 0 ? '#4d6b37' : '#5f7d3a').offsetHSL(0, 0, hash(i * 4.4) * 0.06))
-    })
-    crown.current.instanceMatrix.needsUpdate = true
-    if (crown.current.instanceColor) crown.current.instanceColor.needsUpdate = true
-    crown.current.computeBoundingSphere()
-  }, [crowns, height])
+    }
+    for (const l of [...town.lanes, ...town.quays]) line(l, 0.08)
+    for (const l of town.trunks) line(l, 0.13)
+    for (const r of supplyRoads(battle, height)) line(r as P[], 0.1)
+    for (const h of town.houses) mark(h.x, h.z, 0.07)
+    const walled = battle.structures.filter((s) => s.kind === 'city' || s.kind === 'fort' || s.kind === 'camp').map((s) => [s.pos[0], s.pos[1], s.size[0] / 2 + 0.5, s.size[1] / 2 + 0.5])
+    return (x: number, z: number) => {
+      if (walled.some(([cx, cz, a, b]) => Math.abs(x - cx) < a && Math.abs(z - cz) < b)) return false
+      const i = Math.floor((x + half) / cell)
+      const j = Math.floor((z + half) / cell)
+      return i >= 0 && j >= 0 && i < n && j < n && !used[j * n + i]
+    }
+  }, [town, battle, half, height])
+  const groves = useMemo((): Grove[] => town.hamlets.map(([x, z], i) => ({ x, z, r: 0.9 + (hash(i * 3.9) + 0.5) * 0.7 })), [town])
 
   return (
     <>
-      <HouseSet items={houseItems} />
-      <ModelOr name="tree_pine" instances={pines} fallback={null} />
-      <instancedMesh key={crowns.length} ref={crown} args={[crownGeo, undefined, Math.max(1, crowns.length)]} castShadow receiveShadow>
-        <meshStandardMaterial roughness={0.95} flatShading />
-      </instancedMesh>
-      <GrassTufts battle={battle} height={height} land={land} site={site} />
-      <Landings jetties={town.jetties} wl={wl} e={e} />
-      <MoatBridges bridges={town.moatBridges} e={e} />
+      <HouseField items={houseItems} half={half} y={wl} />
+      <Woods land={land} height={height} wl={wl} half={half} clear={clear} groves={groves} />
+      <Meadow land={land} height={height} wl={wl} half={half} clear={clear} />
+      <Docks docks={town.jetties} height={height} wl={wl} />
+      <MoatBridges bridges={town.moatBridges} wl={wl} />
     </>
   )
 }
 
-/** Grass tufts: crossed blades on the green fields of the central map (cheap: 4 triangles each). */
-function GrassTufts({ battle, height, land, site }: { battle: Battle; height: HeightFn; land: LandCover; site: (x: number, z: number) => boolean }) {
-  const mesh = useRef<THREE.InstancedMesh>(null!)
-  const e = detailScale(battle)
-  const tufts = useMemo(() => {
-    const out: [number, number, number, number][] = []
-    for (let i = 0; i < 160000 && out.length < 40000; i++) {
-      const x = hash(i * 1.77 + 0.2) * 150
-      const z = hash(i * 3.31 + 0.9) * 150
-      const c = coverAt(land, x, z)
-      if (c[1] < 0.35 + (hash(i * 7.1) + 0.5) * 0.4 || c[0] > 0.6 || !site(x, z)) continue
-      out.push([x, height(x, z), z, (0.18 + (hash(i * 9.3) + 0.5) * 0.2) * e])
-    }
-    return out
-  }, [land, site, height, e])
-  const geo = useMemo(() => {
-    // two crossed triangles fanned into blades
-    const g = new THREE.BufferGeometry()
-    const v: number[] = []
-    for (const a of [0, Math.PI / 2]) {
-      const cx = Math.cos(a)
-      const sz = Math.sin(a)
-      v.push(-0.5 * cx, 0, -0.5 * sz, 0.5 * cx, 0, 0.5 * sz, 0.1 * cx, 1, 0.1 * sz)
-      v.push(-0.35 * cx, 0, -0.35 * sz, 0.2 * cx, 0, 0.2 * sz, -0.3 * cx, 0.8, -0.3 * sz)
-    }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
-    g.computeVertexNormals()
-    return g
-  }, [])
-  useLayoutEffect(() => {
-    if (!mesh.current) return
-    const m = new THREE.Matrix4()
-    const c = new THREE.Color()
-    tufts.forEach(([x, y, z, s], i) => {
-      m.makeRotationY(hash(i * 2.1) * 6).scale(new THREE.Vector3(s, s * 0.7, s)).setPosition(x, y, z)
-      mesh.current.setMatrixAt(i, m)
-      mesh.current.setColorAt(i, c.set(hash(i * 3.3) > 0.2 ? '#7f9a3e' : '#a6a650').offsetHSL(0, 0, hash(i * 4.9) * 0.08))
-    })
-    mesh.current.instanceMatrix.needsUpdate = true
-    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
-    mesh.current.computeBoundingSphere()
-  }, [tufts])
-  return (
-    <instancedMesh key={tufts.length} ref={mesh} args={[geo, undefined, Math.max(1, tufts.length)]} receiveShadow>
-      <meshStandardMaterial roughness={1} side={THREE.DoubleSide} />
-    </instancedMesh>
-  )
-}
+type Dock = { x: number; z: number; rot: number; kind: 0 | 1 | 2 }
 
 /**
- * Landing stages (渡口, 碼頭): timber piers on piles running out from the quay, a cross-beam at the
- * head, and sampans moored alongside: a hull pointed at the bow, square at the stern, a bamboo awning.
+ * Docks (碼頭, 渡口) set exactly on the waterline and square to it, with civilian boats at their berths: a
+ * stone wharf below each river gate, timber landings and water steps along the rest of the front (boats.ts).
  */
-function Landings({ jetties, wl, e }: { jetties: { x: number; z: number; rot: number }[]; wl: number; e: number }) {
-  const k = e / 0.3
-  const L = 0.9 * k // pier length
-  const W = 0.2 * k
-  const deck = useRef<THREE.InstancedMesh>(null!)
-  const pile = useRef<THREE.InstancedMesh>(null!)
-  const hull = useRef<THREE.InstancedMesh>(null!)
-  const awning = useRef<THREE.InstancedMesh>(null!)
-  const boats = useMemo(
-    () =>
-      jetties.flatMap((j, i) => {
-        const n = hash(i * 3.7) > -0.25 ? (hash(i * 5.3) > 0.15 ? 2 : 1) : 0
-        return Array.from({ length: n }, (_, b) => {
-          const side = b ? -1 : 1
-          const along = (0.4 + b * 0.22) * k
-          const off = (W / 2 + 0.08 * k) * side
-          const c = Math.cos(j.rot)
-          const sn = Math.sin(j.rot)
-          // local (off, along) -> world: x = off*cos + along*sin, z = -off*sin + along*cos
-          return { x: j.x + off * c + along * sn, z: j.z - off * sn + along * c, rot: j.rot + hash(i * 7 + b) * 0.12 + (b ? Math.PI : 0) }
-        })
+function Docks({ docks: list, height, wl }: { docks: Dock[]; height: HeightFn; wl: number }) {
+  const geos = useMemo(() => ({ dock: docks(), boat: civilBoats(true) }), [])
+  const boats = useMemo(() => {
+    const out: { x: number; z: number; rot: number }[][] = geos.boat.map(() => [])
+    list.forEach((d, i) =>
+      BERTHS[d.kind].forEach(([bx, bz, turn, room], j) => {
+        const r = hash(i * 7.3 + j * 3.1) + 0.5
+        if (r > 0.82) return // an empty berth
+        // the largest that fits, or sometimes a smaller one
+        const fits = CIVIL_LENGTH.map((l, k) => [l, k]).filter(([l]) => l <= room + 0.5).sort((p, q) => q[0] - p[0])
+        const k = fits[Math.min(fits.length - 1, Math.floor(r * 2.4))][1]
+        const [c, s] = [Math.cos(d.rot), Math.sin(d.rot)]
+        const [lx, lz] = [bx / 100, bz / 100]
+        const [x, z] = [d.x + lx * c + lz * s, d.z - lx * s + lz * c]
+        if (height(x, z) < wl - 0.015) out[k].push({ x, z, rot: d.rot + turn + hash(i * 3.7 + j) * 0.08 })
       }),
-    [jetties, k, W],
-  )
-  const geos = useMemo(() => {
-    const sh = new THREE.Shape()
-    const hl = 0.26 * k // half length
-    const hw = 0.065 * k
-    sh.moveTo(-hw * 0.8, -hl)
-    sh.lineTo(hw * 0.8, -hl)
-    sh.quadraticCurveTo(hw * 1.1, 0, hw, hl * 0.55)
-    sh.quadraticCurveTo(hw * 0.6, hl * 0.95, 0, hl)
-    sh.quadraticCurveTo(-hw * 0.6, hl * 0.95, -hw, hl * 0.55)
-    sh.quadraticCurveTo(-hw * 1.1, 0, -hw * 0.8, -hl)
-    const hullG = new THREE.ExtrudeGeometry(sh, { depth: 0.05 * k, bevelEnabled: true, bevelThickness: 0.012 * k, bevelSize: 0.01 * k, bevelSegments: 1 })
-      .rotateX(-Math.PI / 2)
-      .translate(0, -0.015 * k, 0)
-    const aw = new THREE.CylinderGeometry(0.06 * k, 0.06 * k, 0.2 * k, 8, 1, false, 0, Math.PI)
-      .rotateZ(Math.PI / 2)
-      .rotateY(Math.PI / 2)
-      .translate(0, 0.05 * k, -0.04 * k)
-    return { hull: hullG, awning: aw }
-  }, [k])
-  useLayoutEffect(() => () => {
-    geos.hull.dispose()
-    geos.awning.dispose()
-  }, [geos])
-  useLayoutEffect(() => {
-    const m = new THREE.Matrix4()
-    const r = new THREE.Matrix4()
-    const c = new THREE.Color()
-    if (deck.current && pile.current) {
-      let n = 0
-      jetties.forEach((j, i) => {
-        r.makeRotationY(j.rot)
-        deck.current.setMatrixAt(i, m.copy(r).multiply(new THREE.Matrix4().makeScale(W, 0.03 * k, L)).setPosition(j.x + Math.sin(j.rot) * (L / 2 - 0.1 * k), wl + 0.07 * k, j.z + Math.cos(j.rot) * (L / 2 - 0.1 * k)))
-        for (const a of [0.15, 0.5, 0.85])
-          for (const sd of [-1, 1]) {
-            const along = a * L - 0.1 * k + 0.1 * k
-            const off = sd * W * 0.45
-            pile.current.setMatrixAt(
-              n++,
-              m.makeScale(1, 1, 1).setPosition(j.x + off * Math.cos(j.rot) + along * Math.sin(j.rot), wl - 0.05 * k, j.z - off * Math.sin(j.rot) + along * Math.cos(j.rot)),
-            )
-          }
-      })
-      deck.current.instanceMatrix.needsUpdate = true
-      pile.current.instanceMatrix.needsUpdate = true
-      deck.current.computeBoundingSphere()
-      pile.current.computeBoundingSphere()
-    }
-    if (hull.current && awning.current) {
-      boats.forEach((b, i) => {
-        m.makeRotationY(b.rot).setPosition(b.x, wl, b.z)
-        hull.current.setMatrixAt(i, m)
-        awning.current.setMatrixAt(i, m)
-        hull.current.setColorAt(i, c.set(hash(i * 2.9) > 0 ? '#5b4430' : '#6e5236'))
-      })
-      for (const x of [hull, awning]) {
-        x.current.instanceMatrix.needsUpdate = true
-        x.current.computeBoundingSphere()
-      }
-      if (hull.current.instanceColor) hull.current.instanceColor.needsUpdate = true
-    }
-  }, [jetties, boats, wl, k, L, W])
-  const nj = Math.max(1, jetties.length)
-  const nb = Math.max(1, boats.length)
+    )
+    return out
+  }, [list, geos, height, wl])
+  const at = useMemo(() => [0, 1, 2].map((k) => list.filter((d) => d.kind === k)), [list])
   return (
     <>
-      <instancedMesh key={`d${nj}`} ref={deck} args={[undefined, undefined, nj]} castShadow receiveShadow>
-        <boxGeometry />
-        <meshStandardMaterial color="#8a6a48" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh key={`p${nj}`} ref={pile} args={[undefined, undefined, nj * 6]} castShadow>
-        <cylinderGeometry args={[0.018 * k, 0.022 * k, 0.32 * k, 5]} />
-        <meshStandardMaterial color="#4e3a28" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh key={`h${nb}`} ref={hull} args={[geos.hull, undefined, nb]} castShadow>
-        <meshStandardMaterial roughness={0.9} />
-      </instancedMesh>
-      <instancedMesh key={`a${nb}`} ref={awning} args={[geos.awning, undefined, nb]} castShadow>
-        <meshStandardMaterial color="#4a3f2e" roughness={0.95} side={THREE.DoubleSide} />
-      </instancedMesh>
+      {geos.dock.map((g, k) => <Placed key={`d${k}`} geometry={g} items={at[k]} y={wl} />)}
+      {geos.boat.map((g, k) => <Placed key={`b${k}`} geometry={g} items={boats[k]} y={wl} afloat />)}
     </>
   )
+}
+
+/** Copies of one building or boat, each at its place and turn. */
+function Placed({ geometry, items, y, afloat }: { geometry: THREE.BufferGeometry; items: { x: number; z: number; rot: number }[]; y: number; afloat?: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const m = new THREE.Matrix4()
+    items.forEach((d, i) => ref.current!.setMatrixAt(i, m.makeRotationY(d.rot).setPosition(d.x, y, d.z)))
+    ref.current.instanceMatrix.needsUpdate = true
+    ref.current.computeBoundingSphere()
+  }, [items, y])
+  if (!items.length) return null
+  return <instancedMesh key={items.length} ref={ref} args={[geometry, buildingMaterial(afloat ? 'moored' : 'placed'), items.length]} castShadow receiveShadow />
 }
 
 /**
@@ -579,7 +589,7 @@ function Landings({ jetties, wl, e }: { jetties: { x: number; z: number; rot: nu
  * which link the two banks) into connected pieces, then join each stray piece to the main network by
  * a track over the easiest ground, never straight across the river. Returns the new tracks.
  */
-function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[][]) {
+function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[][], net: RoadNet) {
   type Piece = { pts: P[]; draw: boolean }
   const pieces: Piece[] = lanes.filter((l) => l.length > 1).map((l) => ({ pts: l, draw: true }))
   for (const l of supply) if (l.length > 1) pieces.push({ pts: l, draw: false })
@@ -663,20 +673,21 @@ function joinNetwork(battle: Battle, height: HeightFn, wl: number, lanes: P[][],
   const gf = (i: number): number => (gp[i] === i ? i : (gp[i] = gf(gp[i])))
   for (const [, x, y, pa, pb] of links) {
     if (gf(x) === gf(y)) continue
+    const t = net.route(pa, pb, 4) as P[] | null
+    if (!t) continue // more than a ford
     gp[gf(x)] = gf(y)
-    tracks.push(roadPath(battle, height, [pa, pb]) as P[])
+    tracks.push(...(net.lay(t) as P[][]))
   }
   return tracks
 }
 
 /**
  * A tree of roads leaves every gate road and village track a dead end, and two villages a field apart
- * can be an hour's walk apart by road. Real farm country has loops: link two places (villages, and
- * the far ends of the gate roads) when the road between them is far longer than the straight line,
+ * can be an hour's walk apart by road. Real farm country has loops: link two places (villages) when the road between them is far longer than the straight line,
  * nearest pairs first, by a track over the easiest ground that keeps off the river and out of the
- * walled cities. Returns the new tracks.
+ * walled cities (RoadNet). Returns the new tracks.
  */
-function addLoops(battle: Battle, height: HeightFn, wl: number, lanes: P[][], supply: P[][], hamlets: P[], ends: P[], gates: P[]) {
+function addLoops(lanes: P[][], supply: P[][], hamlets: P[], net: RoadNet) {
   // the network as a graph: every road point a node (points in the same 0.3-unit cell are one)
   const ids = new Map<string, number>()
   const adj: [number, number][][] = []
@@ -723,9 +734,7 @@ function addLoops(battle: Battle, height: HeightFn, wl: number, lanes: P[][], su
     }
     return Infinity
   }
-  const cities = battle.structures.filter((s) => s.kind === 'city').map((s) => ({ x: s.pos[0], z: s.pos[1], r: Math.max(s.size[0], s.size[1]) / 2 + 0.3 })) // the walls (the moat keeps tracks off them)
-  // the gate roads link up just outside the moat too (a road round the city from gate to gate)
-  const places = [...hamlets.map((p) => ({ p, reach: 10 })), ...ends.map((p) => ({ p, reach: 15 })), ...gates.map((p) => ({ p, reach: 18, gate: true }))]
+  const places = hamlets.map((p) => ({ p, reach: 10 }))
   const pairs: [number, number, number][] = []
   for (let i = 0; i < places.length; i++)
     for (let j = i + 1; j < places.length; j++) {
@@ -739,102 +748,33 @@ function addLoops(battle: Battle, height: HeightFn, wl: number, lanes: P[][], su
     const a = places[i].p
     const b = places[j].p
     if (roadDist(node(a), node(b), d * 2.4) <= d * 2.4) continue // already close by road
-    const t = roadPath(battle, height, [a, b]) as P[]
+    const t = net.route(a, b, 1) as P[] | null
+    if (!t) continue // through water
     let len = 0
     for (let k = 1; k < t.length; k++) len += Math.hypot(t[k][0] - t[k - 1][0], t[k][1] - t[k - 1][1])
-    // round a hill or a marsh: not worth a track (between two gates, worth more: round a moat's bay)
-    if (len > d * ('gate' in places[i] && 'gate' in places[j] ? 2.4 : 1.6)) continue
-    if (t.filter(([x, z]) => height(x, z) < wl + 0.03).length > 1) continue // through water
-    if (t.some(([x, z]) => cities.some((c) => Math.hypot(x - c.x, z - c.z) < c.r))) continue // through a city
-    tracks.push(t)
-    addLine(t)
+    if (len > d * 1.6) continue // round a hill or a marsh: not worth a track
+    for (const l of net.lay(t) as P[][]) {
+      tracks.push(l)
+      addLine(l)
+    }
   }
   return tracks
 }
 
-/** Longest span of a drawbridge (at e = 0.3); a wider moat gets a fixed bridge beyond it. */
-const DRAW_SPAN = 1.1
-
 /** A drawbridge (吊橋) over the moat before a gate: from the gate threshold to the far bank. */
-type MoatBridge = { x: number; z: number; y0: number; y1: number; len: number; rot: number; anchor: number }
+type MoatBridge = { x: number; z: number; y0: number; y1: number; len: number; rot: number }
 
-/**
- * Drawbridges over the moat in front of the gates: a timber deck of planks on two stringers, hinged
- * at the outer gate's threshold and resting on the far bank, its chains running from the deck's
- * far corners back up to the wall over the gate.
- */
-function MoatBridges({ bridges, e }: { bridges: MoatBridge[]; e: number }) {
-  const k = e / 0.3
-  const wide = 0.36 * k
+/** The timber bridges before the city gates (kit.ts), one mesh each. */
+function MoatBridges({ bridges, wl }: { bridges: MoatBridge[]; wl: number }) {
+  const geos = useMemo(() => bridges.map((b) => moatBridge(b.len * 100, 0, (b.y1 - b.y0) * 100, (wl - b.y0) * 100)), [bridges, wl])
+  useEffect(() => () => geos.forEach((g) => g.dispose()), [geos])
   return (
     <>
-      {bridges.map((b, i) => {
-        // a wide moat: the drawbridge spans only the stretch before the gate, a fixed bridge the rest
-        const dl = Math.min(b.len, DRAW_SPAN * k)
-        const pitch = Math.atan2(b.y1 - b.y0, dl)
-        const span = Math.hypot(dl, b.y1 - b.y0)
-        const rest = b.len - dl
-        const piers = rest > 0.05 ? Math.max(1, Math.round(rest / (0.7 * k))) : 0
-        // chain: from a far corner of the deck back to the wall top over the gate, on the same side
-        const chains = [-1, 1].map((sd) => {
-          const from = new THREE.Vector3(sd * wide * 0.45, b.y1 - b.y0 + 0.03 * k, dl)
-          const to = new THREE.Vector3(sd * wide * 0.55, b.anchor - b.y0, -0.02 * k)
-          const mid = from.clone().add(to).multiplyScalar(0.5)
-          const dir = to.clone().sub(from)
-          const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize())
-          return { mid, len: dir.length(), q, sd }
-        })
-        return (
-          <group key={i} position={[b.x, b.y0, b.z]} rotation-y={b.rot}>
-            <group rotation-x={-pitch}>
-              {/* planks across two stringers */}
-              <mesh position={[0, 0.03 * k, span / 2]} castShadow receiveShadow>
-                <boxGeometry args={[wide, 0.035 * k, span]} />
-                <meshStandardMaterial color="#7a5a3a" roughness={0.95} />
-              </mesh>
-              {[-1, 1].map((sd) => (
-                <mesh key={sd} position={[sd * wide * 0.45, 0.0, span / 2]} castShadow>
-                  <boxGeometry args={[0.05 * k, 0.06 * k, span]} />
-                  <meshStandardMaterial color="#5a4029" roughness={1} />
-                </mesh>
-              ))}
-              {/* iron-bound cross beams at both ends */}
-              {[0.03, span - 0.03].map((z) => (
-                <mesh key={z} position={[0, 0.045 * k, z]} castShadow>
-                  <boxGeometry args={[wide * 1.04, 0.03 * k, 0.05 * k]} />
-                  <meshStandardMaterial color="#3d3a36" roughness={0.8} />
-                </mesh>
-              ))}
-            </group>
-            {rest > 0.05 && (
-              <group position={[0, b.y1 - b.y0, dl + rest / 2]}>
-                <mesh position-y={0.03 * k} castShadow receiveShadow>
-                  <boxGeometry args={[wide, 0.035 * k, rest]} />
-                  <meshStandardMaterial color="#7a5a3a" roughness={0.95} />
-                </mesh>
-                {[-1, 1].map((sd) => (
-                  <mesh key={sd} position={[sd * wide * 0.48, 0.09 * k, 0]} castShadow>
-                    <boxGeometry args={[0.025 * k, 0.05 * k, rest]} />
-                    <meshStandardMaterial color="#5a4029" roughness={1} />
-                  </mesh>
-                ))}
-                {Array.from({ length: piers }, (_, p) => (
-                  <mesh key={p} position={[0, -0.12 * k, -rest / 2 + ((p + 0.5) * rest) / piers]} castShadow>
-                    <boxGeometry args={[wide * 0.9, 0.3 * k, 0.07 * k]} />
-                    <meshStandardMaterial color="#5a4029" roughness={1} />
-                  </mesh>
-                ))}
-              </group>
-            )}
-            {chains.map((c) => (
-              <mesh key={c.sd} position={c.mid} quaternion={c.q}>
-                <cylinderGeometry args={[0.008 * k, 0.008 * k, c.len, 5]} />
-                <meshStandardMaterial color="#2e2c2a" roughness={0.6} />
-              </mesh>
-            ))}
-          </group>
-        )
-      })}
+      {bridges.map((b, i) => (
+        <mesh key={i} geometry={geos[i]} position={[b.x, b.y0, b.z]} rotation-y={b.rot} castShadow receiveShadow>
+          <meshStandardMaterial vertexColors roughness={0.92} />
+        </mesh>
+      ))}
     </>
   )
 }

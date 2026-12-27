@@ -4,11 +4,13 @@ import type { Formation } from '../schema/battle'
 /** Men represented by one wargame block (Stage A). Stage B replaces blocks with instanced soldiers. */
 export const MEN_PER_BLOCK = 1000
 export const MAX_BLOCKS_PER_UNIT = 24
+/** On a true-scale map a block is only ~70 m wide, so an army may show more of them. */
+export const MAX_BLOCKS_REAL = 72
 export const BLOCK_SPACING = 2.2
 
-export function blocksFor(strengthMax: number, strengthMin: number): number {
+export function blocksFor(strengthMax: number, strengthMin: number, cap = MAX_BLOCKS_PER_UNIT): number {
   const mid = (strengthMin + strengthMax) / 2
-  return Math.max(1, Math.min(MAX_BLOCKS_PER_UNIT, Math.round(mid / MEN_PER_BLOCK)))
+  return Math.max(1, Math.min(cap, Math.round(mid / MEN_PER_BLOCK)))
 }
 
 /**
@@ -19,7 +21,7 @@ export function formationSlots(formation: Formation, n: number, out: Float32Arra
   const s = BLOCK_SPACING * k
   switch (formation) {
     case 'column': {
-      const w = Math.min(2, n)
+      const w = Math.min(n > 40 ? 4 : 2, n)
       for (let i = 0; i < n; i++) set(out, i, ((i % w) - (w - 1) / 2) * s, Math.floor(i / w) * s)
       break
     }
@@ -57,7 +59,7 @@ export function formationSlots(formation: Formation, n: number, out: Float32Arra
     }
     case 'line':
     default: {
-      const ranks = n > 12 ? 3 : n > 5 ? 2 : 1
+      const ranks = n > 40 ? 5 : n > 12 ? 3 : n > 5 ? 2 : 1
       const w = Math.ceil(n / ranks)
       for (let i = 0; i < n; i++) set(out, i, ((i % w) - (w - 1) / 2) * s, Math.floor(i / w) * s)
     }
@@ -81,24 +83,29 @@ export interface Footprint {
  * the radius clears the target's walls; when one row can't hold every block, the rest form
  * further rows outside it; slots that would fall inside any other structure (a neighbouring
  * city across the river, a fort) are skipped, so a ring never runs through someone's walls.
+ * `ok` rules out other ground (water). At true scale the blocks stand in divisions of seven abreast.
  * Returns the outer radius used (for placing the unit's banner/label on the ring).
  */
-export function siegeRing(center: readonly number[], n: number, structures: Footprint[], out: Float32Array, k = 1): number {
+export function siegeRing(center: readonly number[], n: number, structures: Footprint[], out: Float32Array, k = 1, ok?: (x: number, z: number) => boolean): number {
   const inside = (x: number, z: number, f: Footprint, pad: number) =>
     Math.abs(x - f.pos[0]) < f.size[0] / 2 + pad && Math.abs(z - f.pos[1]) < f.size[1] / 2 + pad
   const target = structures.find((f) => inside(center[0], center[1], f, 1))
   const others = structures.filter((f) => f !== target)
+  // true scale: centred on the walls themselves, not on the army's map position beside them
+  const [ox, oz] = target && k < 1 ? [target.pos[0] - center[0], target.pos[1] - center[1]] : [0, 0]
   // k < 1 (true scale): the line runs just beyond the moat, rows a few hundred metres apart
   let r = target ? Math.hypot(target.size[0], target.size[1]) / 2 + (k < 1 ? 1.2 : 4) : Math.max(6, n * 0.9) * k
   const picked: [number, number][] = []
-  for (let row = 0; row < 6 && picked.length < n; row++, r += BLOCK_SPACING * 1.5 * (k < 1 ? 0.5 : 1)) {
-    const cap = Math.max(6, Math.floor((2 * Math.PI * r) / (BLOCK_SPACING * 1.3 * (k < 1 ? 0.6 : 1))))
+  for (let row = 0; row < (k < 1 ? 10 : 6) && picked.length < n; row++, r += BLOCK_SPACING * 1.5 * (k < 1 ? 0.19 : 1)) {
+    const cap = Math.max(6, Math.floor((2 * Math.PI * r) / (BLOCK_SPACING * 1.3 * (k < 1 ? 0.29 : 1))))
     const free: [number, number][] = []
     for (let i = 0; i < cap; i++) {
-      const a = (i / cap) * Math.PI * 2 + row * 0.35
-      const x = Math.cos(a) * r
-      const z = Math.sin(a) * r
-      if (!others.some((f) => inside(center[0] + x, center[1] + z, f, 2))) free.push([x, z])
+      if (k < 1 && i % 10 > 6) continue // the gap between two divisions
+      const a = (i / cap) * Math.PI * 2 + (k < 1 ? 0 : row * 0.35)
+      const x = ox + Math.cos(a) * r
+      const z = oz + Math.sin(a) * r
+      if (target && k < 1 && inside(center[0] + x, center[1] + z, target, 2.4)) continue // the moat's inner bank
+      if (!others.some((f) => inside(center[0] + x, center[1] + z, f, 2)) && (!ok || ok(center[0] + x, center[1] + z))) free.push([x, z])
     }
     const need = n - picked.length
     // spread the blocks evenly over this row's free slots

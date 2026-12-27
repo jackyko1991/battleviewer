@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T13:19:08",
+    "step": "concept",
+    "tool": "flux",
+    "space": "black-forest-labs/FLUX.1-schnell",
+    "seed": 3,
+    "prompt": "wide aerial concept painting, high three-quarter view, of a 13th century Mongol army base camp on a green river plain in China: hundreds of round white and grey felt gers standing in concentric rings (kuriyen) with wide lanes between them, at the centre a huge white and gold trimmed commander's ger on a low platform before an open parade ground with tall horsehair tug standards, long lines of tethered horses, herds of sheep and horses at the edge, rows of ox carts and big two-wheeled wagons parked as a barrier, an outer earth rampart with a ditch, a palisade of rough timber, timber watchtowers and gates with blue banners, smoke of cooking fires, muted historical colours, painterly game concept art, soft morning haze. ",
+    "out": "concept-s3.webp"
+  }
+]

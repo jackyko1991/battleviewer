@@ -1,0 +1,11 @@
+[
+  {
+    "at": "2026-12-27T13:19:08",
+    "step": "concept",
+    "tool": "flux",
+    "space": "black-forest-labs/FLUX.1-schnell",
+    "seed": 3,
+    "prompt": "13th century Mongol supply train: a large wagon with a white felt ger mounted on its bed drawn by a row of oxen, a high two-wheeled ox cart loaded with grain sacks under felt, a pack mule with two panniers, a Bactrian camel with bundles, a packhorse led by a man in a deel robe. plain white background, soft even lighting, stylised game asset sheet, clean shapes, muted historical colours, Mongol Empire 13th century",
+    "out": "concept-s3.webp"
+  }
+]

@@ -1,7 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { hash } from '../engine/formation'
+import { buildingKinds, buildingMaterial } from './buildings'
 import { ModelOr, type Instance } from './InstancedModel'
+import { binned, LodField, STRIDE, type LodLevel } from './LodField'
 
 /**
  * House types, so a town is not one house repeated:
@@ -10,9 +12,10 @@ import { ModelOr, type Instance } from './InstancedModel'
  *  2 a long timber hall: a warehouse on the quay, a granary
  *  3 a thatched cottage (茅屋) of mud walls: farms and the edge of town
  *  4 a hall on a stone plinth with red walls and a hipped roof: a temple or an official's hall
+ * and at true scale, from 5 on, whole plots of buildings (PLOTS in buildings.ts).
  */
 export type HouseKind = 0 | 1 | 2 | 3 | 4
-export type HouseItem = { x: number; y: number; z: number; rot: number; scale: number; kind: HouseKind }
+export type HouseItem = { x: number; y: number; z: number; rot: number; scale: number; kind: number; /** Stretch on each side, for a plot fitted to its land. */ fit?: [number, number, number] }
 
 /** Pick a house type from weights, by a hash. */
 export function pickKind(k: number, weights: [HouseKind, number][]): HouseKind {
@@ -34,7 +37,7 @@ const gable = (len: number, depth: number, rise: number) => {
 const box = (w: number, h: number, d: number, y: number) => new THREE.BoxGeometry(w, h, d).translate(0, y + h / 2, 0)
 
 type Part = { geo: THREE.BufferGeometry; color: string }
-const PARTS: Record<HouseKind, () => Part[]> = {
+const PARTS: Record<number, () => Part[]> = {
   0: () => [
     { geo: box(0.9, 0.42, 0.68, 0), color: '#e9e2d2' },
     { geo: gable(1.08, 0.88, 0.36).translate(0, 0.42, 0), color: TILE },
@@ -97,7 +100,7 @@ function Procedural({ kind, items }: { kind: HouseKind; items: HouseItem[] }) {
 /** Draws a mixed set of houses: kind 0 from the house model, the others procedurally. */
 export function HouseSet({ items }: { items: HouseItem[] }) {
   const byKind = useMemo(() => {
-    const m = new Map<HouseKind, HouseItem[]>([[0, []], [1, []], [2, []], [3, []], [4, []]])
+    const m = new Map<number, HouseItem[]>([[0, []], [1, []], [2, []], [3, []], [4, []]])
     for (const h of items) m.get(h.kind)!.push(h)
     return m
   }, [items])
@@ -121,4 +124,32 @@ export function HouseSet({ items }: { items: HouseItem[] }) {
       ))}
     </>
   )
+}
+
+/**
+ * A whole town's or countryside's buildings at true scale (buildings.ts), in three levels of detail.
+ * `half` is the reach of the items from the group's origin.
+ */
+export function HouseField({ items, half, y = 0, mirrored = true }: { items: HouseItem[]; half: number; y?: number; /** Whether water shows them (houses behind a city wall it never does). */ mirrored?: boolean }) {
+  const source = useMemo(() => {
+    const a = new Float32Array(items.length * STRIDE)
+    const c = new THREE.Color()
+    items.forEach((h, i) => {
+      c.setRGB(1, 1, 1).offsetHSL(0, 0, -0.02 - (hash(i * 2.7) + 0.5) * 0.2)
+      a.set([h.x, h.y, h.z, h.rot, h.scale * (h.fit?.[0] ?? 1), h.scale * (h.fit?.[1] ?? 1), h.scale * (h.fit?.[2] ?? 1), h.kind, c.r, c.g * (0.97 + hash(i * 3.9) * 0.05), c.b * (0.95 + hash(i * 5.3) * 0.08)], i * STRIDE)
+    })
+    return binned(a, half, 2, y)
+  }, [items, half, y])
+  const levels = useMemo((): LodLevel[] => {
+    const count: number[] = []
+    for (const h of items) count[h.kind] = (count[h.kind] ?? 0) + 1
+    const most = Math.max(1, ...count.filter(Boolean))
+    const at = (L: 0 | 1 | 2) => buildingKinds(L).map((geometry, k) => (count[k] ? [{ geometry, material: buildingMaterial() }] : []))
+    return [
+      { dist: 1.7, kinds: at(0), cap: Math.min(most, 1200) },
+      { dist: 6.5, kinds: at(1), cap: Math.min(most, 5000) },
+      { dist: 140, kinds: at(2), cap: Math.min(most, 9000), cast: false },
+    ]
+  }, [items])
+  return <LodField source={source} levels={levels} mirrored={mirrored} />
 }
